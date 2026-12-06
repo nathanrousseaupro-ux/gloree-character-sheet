@@ -1,18 +1,23 @@
 # 📜 Glorée — Créateur de Fiche de Personnage
 
-Interface web élégante de création de fiche de personnage pour l'univers de fantasy original **Glorée**.
+Interface web de création de fiche de personnage pour l'univers de fantasy original **Glorée**.
+Les règles suivent la page Notion « Création de fiche de Personnage Glorée » et les pages de lore liées (races, religion, nations, monnaie).
 
 ---
 
 ## 🌟 Fonctionnalités
 
 - **Formulaire complet** basé sur la fiche officielle de Glorée
-- **Calcul automatique** des Saves (modificateurs) à partir des statistiques
-- **Calcul des Compétences** avec sélection de 3 bonus au choix
-- **Upload de portrait** avec cadre ornemental fantastique
-- **Génération de fiche** en une page, prête à imprimer ou exporter en PDF
-- **Design gothique-fantastique** : typographie Cinzel, palette or et parchemin
-- **Responsive** : utilisable sur mobile et desktop
+- **Dés lancés par le joueur** : 6 dés de stats et 2 dés de santé, une seule relance chacun
+- **Assignation sans doublon** : une valeur par stat, un dé repris revient dans la réserve
+- **Calcul automatique** des Saves, des PV, des compétences et des emplacements d'équipement
+- **Religion fidèle au lore** : branche déduite de la main dominante, statut Reconnu / Toléré / Rejeté
+- **Villes du Notion** proposées selon la nation
+- **Points à valider par le MJ** listés sur le formulaire et sur la fiche
+- **Feuille jouable** : PV et santé mentale actuels, annotations en jeu, gains et pertes de chaque session
+- **Sauvegarde / chargement JSON** (compatible avec les anciennes fiches)
+- **Copie automatique** dans le navigateur, avec reprise de la dernière fiche ouverte
+- **Fiche générée en 3 pages**, plus une 4e page « Carnet de jeu » si des notes ou des sessions existent
 
 ---
 
@@ -23,10 +28,10 @@ gloree-character-sheet/
 ├── index.html              ← Application principale (formulaire)
 ├── assets/
 │   ├── css/
-│   │   └── style.css       ← Styles gothiques-fantastiques
+│   │   └── style.css       ← Styles
 │   └── js/
-│       ├── main.js         ← Logique formulaire, calculs, interactions
-│       └── generator.js    ← Génération HTML de la fiche finale
+│       ├── main.js         ← Règles, dés, calculs, sauvegarde
+│       └── generator.js    ← Génération de la fiche en 3 pages
 └── README.md
 ```
 
@@ -34,87 +39,98 @@ gloree-character-sheet/
 
 ## 🚀 Utilisation
 
-### Option 1 — GitHub Pages (recommandé)
-1. Fork ou clone le dépôt
-2. Activer GitHub Pages sur la branche `main` (Settings → Pages)
-3. Accéder à l'URL générée
+### Option 1 — GitHub Pages
+Site en ligne : https://nathanrousseaupro-ux.github.io/gloree-character-sheet/
 
 ### Option 2 — En local
 ```bash
-git clone https://github.com/TON_PSEUDO/gloree-character-sheet.git
+git clone https://github.com/nathanrousseaupro-ux/gloree-character-sheet.git
 cd gloree-character-sheet
-# Ouvrir index.html dans un navigateur moderne
+python3 -m http.server 8000
+# Puis ouvrir http://localhost:8000
 ```
 
-> ⚠️ Certains navigateurs bloquent le chargement de fichiers locaux. En cas de problème, utiliser un serveur local simple :
-> ```bash
-> python3 -m http.server 8000
-> # Puis ouvrir http://localhost:8000
-> ```
-
 ---
 
-## 📋 Sections de la Fiche
+## 🎲 Système de Règles
 
-| Section | Contenu |
-|---|---|
-| **Identité** | Nom, race, nation, religion, main, classes, âge, apparence… |
-| **Portrait** | Upload d'image avec cadre ornemental |
-| **Statistiques** | FOR · DEX · CON · INT · SAG · CHA · Saves · PV |
-| **Compétences** | 20 compétences auto-calculées + 3 bonus sélectionnables |
-| **Équipement** | Équipement lourd (slots), descriptif, inventaire, monnaie |
-| **Histoire & Lore** | Historique, pouvoirs, relations, objectifs, patrimoine |
+### Dés
+- **Statistiques** : le joueur lance 6 dés de 20 et place chaque valeur sur une stat (une valeur par stat).
+- **Aléatoire contrôlé** : un lancer où les 6 dés sont sous 10 est refait automatiquement. Rien d'autre n'est filtré.
+- **Santé** : le joueur lance 2 dés de 20.
+- **Relances** : on garde les dés ou on relance tout le jet, 6 lancers au maximum par jet (`MAX_THROWS` dans main.js). Le numéro du lancer gardé est inscrit sur la fiche.
+- **Retour en arrière** : une seule fois par jet (stats, santé), on peut reprendre le lancer juste avant.
+- **Validation** : le bouton 🔒 fige les stats et les dés de santé. Obligatoire pour générer la fiche.
 
----
-
-## 🎲 Système de Règles (résumé)
+### Bornes
+Stats de 1 à 20, Save de −5 à +5. Les compétences vont de −5 à +5 avant bonus, +7 au maximum avec le bonus de +2.
 
 ### Conversion Stat → Save
-```
-Save = floor((Stat − 10) / 2)
-```
 | Stat | 1 | 2–3 | 4–5 | 6–7 | 8–9 | 10–11 | 12–13 | 14–15 | 16–17 | 18–19 | 20 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Save | −5 | −4 | −3 | −2 | −1 | 0 | +1 | +2 | +3 | +4 | +5 |
 
-### Points de Vie
+La table vit dans `SAVE_TABLE` (main.js). La modifier met à jour les calculs et la table affichée.
+
+### Compétences
+- Une stat : Save de la stat.
+- Deux stats (Endurance, Tromperie, Énergies, Intuition, Survivaliste, Dressage) : **moyenne des deux stats**, arrondie à l'inférieur, puis conversion en Save.
+- 3 compétences bonus à +2, une seule fois par compétence.
+
+### Santé
 ```
-PV = max(15 ; Dé1_MJ + Dé2_MJ + CON × 3)
+PV = max(15 ; Dé1 + Dé2 + CON × 3)
 ```
 
-### Emplacements Équipement
+### Emplacements d'équipement lourd
 ```
-Slots = 3 + max(0, Save_CON)
+Emplacements = 3 + max(0, Save CON) + 3 par sac classique
 ```
+Chaque objet lourd occupe 1 emplacement (2 dagues jumelles = 1). Le sac occupe 1 emplacement et en ajoute 3.
 
 ### Races
-- **Humain** — Race de base, présente dans toutes les nations
-- **Orphérique** — Mutation génétique, lien aux énergies, longévité × 2
-- **Géant** — Nés des énergies primordiales des Gardiens
+| Race | Taille | Âge adulte | Note |
+|---|---|---|---|
+| Humain | 150–210 cm | 18–59 ans | Race de base |
+| Orphérique | 1,90–2,50 m | 36–119 ans | Tranches humaines × 2, longévité 100–180 ans |
+| Géant | 5,5–6,3 m | 70–299 ans | Extrêmement rare, validation MJ |
 
-### Nations
-| Symbole | Nation |
-|---|---|
-| 🟣 | Amba'hara |
-| 🔵 | Yladenna |
-| 🟤 | Edoria |
-| 🔴 | Adénasie |
-| 🔵 | Dargui |
-| 🟢 | Orphérie |
-| 🟡 | Désert des Oubliés |
+### Religion
+- **Foi de Glorée** : la branche découle de la main dominante (Droitier → Culte DeJour, Gaucher → Culte DeNuit, Ambidextre → L'Ascension de l'Élu). Appartenance possible au Saint Ordre des Jumeaux.
+- **Culte des Demi-Grâces** : Reconnu pour un demi-dieu officiel vénéré en fidèle hiérarchique, Toléré sinon.
+- **Culte des Énergies Gardiennes** : Toléré.
+- **Culte d'Emar** : Rejeté.
+- **Autres cultes** : déviant ou local extrême (Tolérés), fanatique, d'abnégation ou de fragmentation (Rejetés).
 
-### Classes Disponibles
+### Validation MJ
+Race Géant, main ambidextre, statut d'Élu, classe Légende, classe secondaire.
+
+### Classes
 `Guerrier` · `Assassin` · `Ingénieur` · `Érudit` · `Prêtre` · `Tacticien` · `Maître des Bêtes` · `Alchimiste` · `Chasseur` · `Légende` *(MJ requis)*
+
+### Monnaie
+Sou Cuivré (C) · Denier de Fer (F) · Florin d'Argent (A) · Couronne Dorée (O) · Sceau Royal (R) · Pièce de Pique (P, sans valeur définie)
+
+---
+
+## 🎭 Jouer avec sa fiche
+
+1. Charger sa fiche **.json** en début de partie
+2. Tenir à jour les **PV actuels** et la **santé mentale** (section Statistiques)
+3. Noter tout ce qui compte dans **Annotations en jeu**
+4. En fin de session, remplir une entrée **Gains & Pertes**, puis reporter les changements dans l'équipement, la monnaie et la santé
+5. **Sauvegarder la fiche** en .json
+
+La page garde une copie automatique dans le navigateur et propose de reprendre la dernière fiche ouverte. Cette copie dépend du navigateur (elle disparaît si on vide ses données) : le fichier .json reste la vraie sauvegarde. Le navigateur prévient avant de fermer une fiche modifiée et non sauvegardée.
 
 ---
 
 ## 💾 Export PDF
 
-1. Remplir le formulaire
+1. Remplir le formulaire (dés lancés et placés, race, main dominante, classe principale)
 2. Cliquer sur **« Générer ma Fiche de Personnage »**
 3. Dans la nouvelle fenêtre : `Ctrl + P` (Windows/Linux) ou `⌘ + P` (macOS)
-4. Choisir **Enregistrer en PDF**
-5. Recommandé : orientation **Portrait**, marges **Minimes**
+4. Choisir **Enregistrer en PDF**, orientation **Portrait**, marges **Minimes**
 
 ---
 
@@ -122,7 +138,7 @@ Slots = 3 + max(0, Save_CON)
 
 Cet outil est créé pour l'usage personnel dans le cadre du jeu de rôle **Glorée**.
 
-> © 2020–2025 Glorée — L'univers de Glorée, ses créations originales sont protégés par les lois sur le droit d'auteur. Toute reproduction ou utilisation commerciale non autorisée est interdite.
+> © 2020–2026 Glorée — L'univers de Glorée, ses créations originales sont protégés par les lois sur le droit d'auteur. Toute reproduction ou utilisation commerciale non autorisée est interdite.
 
 Les images de personnage utilisées dans les fiches sont la responsabilité des joueurs. Elles sont destinées exclusivement au loisir personnel.
 
@@ -130,8 +146,6 @@ Les images de personnage utilisées dans les fiches sont la responsabilité des 
 
 ## 🛠️ Stack Technique
 
-- HTML5 sémantique
-- CSS3 pur (pas de framework)
-- JavaScript Vanilla (ES6+)
-- Google Fonts : [Cinzel](https://fonts.google.com/specimen/Cinzel) · [Cinzel Decorative](https://fonts.google.com/specimen/Cinzel+Decorative) · [EB Garamond](https://fonts.google.com/specimen/EB+Garamond)
-- Aucune dépendance externe · Aucun build requis
+- HTML5, CSS3 pur, JavaScript Vanilla (ES6+)
+- Google Fonts : Cinzel · Cinzel Decorative · EB Garamond
+- Aucune dépendance · Aucun build requis

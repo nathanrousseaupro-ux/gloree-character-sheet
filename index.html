@@ -29,7 +29,15 @@
 
   <!-- Main form -->
   <main class="form-container">
-    <form id="characterForm" autocomplete="off">
+    <!-- Reprise de la dernière fiche (sauvegarde automatique du navigateur) -->
+    <div class="draft-banner" id="draftBanner" style="display:none">
+      <span class="draft-icon">📜</span>
+      <span class="draft-text" id="draftText"></span>
+      <button type="button" class="btn-sm" onclick="restoreDraft()">Reprendre</button>
+      <button type="button" class="btn-sm danger" onclick="discardDraft()">Ignorer</button>
+    </div>
+
+    <form id="characterForm" autocomplete="off" onsubmit="return false">
 
       <!-- ═══════════════════════════════════════════ -->
       <!-- SECTION 1 : IDENTITÉ                        -->
@@ -59,84 +67,46 @@
               <option value="">— Choisir —</option>
               <option value="Humain">⚔ Humain</option>
               <option value="Orphérique">🌿 Orphérique</option>
-              <option value="Géant">🏔 Géant</option>
+              <option value="Géant">🗿 Géant ★ (MJ requis)</option>
             </select>
+            <small class="hint" id="raceHint">Humain ou Orphérique · Géant sur validation du MJ</small>
           </div>
           <div class="form-group">
             <label for="nation">Nation / Origine</label>
-            <select id="nation">
+            <select id="nation" onchange="onNationChange()">
               <option value="">— Choisir —</option>
-              <option value="Edoria">🟤 Edoria</option>
-              <option value="Amba'hara">🟣 Amba'hara</option>
-              <option value="Yladenna">🔵 Yladenna</option>
-              <option value="Adénasie">🔴 Adénasie</option>
-              <option value="Dargui">🔵 Dargui</option>
-              <option value="Orphérie">🟢 Orphérie</option>
-              <option value="Désert des Oubliés">🟡 Désert des Oubliés</option>
+              <option value="Yladenna">🤝🏻 Coalition Yladennienne</option>
+              <option value="Dargui">🔺 Triangle de Dargui</option>
+              <option value="Edoria">💰 Pyramide Edorienne</option>
+              <option value="Adénasie">⚔️ Empire Adénasien</option>
+              <option value="Amba'hara">🙏🏻 Saint Empire d'Amba'hara</option>
+              <option value="Désert des Oubliés">🌵 Désert des Oubliés</option>
+              <option value="Orphérie">🪄 Orphérie</option>
             </select>
           </div>
           <div class="form-group">
-            <label for="originDetail">Région précise <span class="opt">(opt.)</span></label>
-            <input type="text" id="originDetail" placeholder="Ex : Taumera, Edolin…">
+            <label for="originDetail">Ville ou région <span class="opt">(opt.)</span></label>
+            <input type="text" id="originDetail" list="originList" placeholder="Choisir dans la liste ou écrire…">
+            <datalist id="originList"></datalist>
           </div>
         </div>
 
-        <div class="form-grid g3">
-          <div class="form-group">
-            <label for="religionType">Religion</label>
-            <select id="religionType" onchange="updateReligionUI()">
-              <option value="gloree">⚖️ Glorée (Foi principale)</option>
-              <option value="demidieu">👑 Branche Demi-Dieu</option>
-              <option value="culte">🕯️ Culte</option>
-              <option value="noncroyant">✖️ Non-Croyant</option>
-            </select>
-            <div id="religionSubDemidieu" class="religion-sub" style="display:none; margin-top:0.5rem;">
-              <select id="religionDemidieu">
-                <option value="">— Choisir le Demi-Dieu —</option>
-                <optgroup label="Officiels (Empora)">
-                  <option>Azod, le Façonneur</option>
-                  <option>Irra, l'Insuffleuse</option>
-                  <option>Jare, l'Immuable</option>
-                  <option>Goddon, l'Abondant</option>
-                  <option>Van, l'Insinuateur</option>
-                  <option>Tain, Porteur de la Source</option>
-                  <option>Dordon, le Veilleur</option>
-                  <option>Miriel, l'Étreinte du Temps</option>
-                </optgroup>
-                <optgroup label="Non-Officiels (Post-Empora)">
-                  <option>Mohn, Légende Éternelle</option>
-                  <option>Aramat, l'Océan Pourpre</option>
-                  <option>Noya, le Voile Anarchique</option>
-                </optgroup>
-              </select>
-            </div>
-            <div id="religionSubCulte" class="religion-sub" style="display:none; margin-top:0.5rem;">
-              <select id="religionCulte">
-                <option value="">— Choisir le Culte —</option>
-                <optgroup label="Reconnus par l'Empire">
-                  <option>Le Culte de Jour</option>
-                  <option>Le Culte de Nuit</option>
-                  <option>L'Ascension de l'Élu</option>
-                  <option>Le Saint Ordre des Jumeaux</option>
-                </optgroup>
-                <optgroup label="Tolérés (Non reconnus)">
-                  <option>Les Cultes des Demi-Grâces</option>
-                  <option>Le Culte des Énergies Gardiennes</option>
-                </optgroup>
-                <optgroup label="Rejetés par l'Empire">
-                  <option>Le Culte d'Emar</option>
-                </optgroup>
-              </select>
-            </div>
-          </div>
+        <div class="form-grid g2">
           <div class="form-group">
             <label>Main Dominante</label>
             <div class="radio-group">
-              <label class="radio-opt"><input type="radio" name="hand" value="Droitier"><span>Droitier</span></label>
-              <label class="radio-opt"><input type="radio" name="hand" value="Gaucher"><span>Gaucher</span></label>
-              <label class="radio-opt special"><input type="radio" name="hand" value="Ambidextre"><span>Ambidextre ★</span></label>
+              <label class="radio-opt"><input type="radio" name="hand" value="Droitier" onchange="onHandChange()"><span>Droitier</span></label>
+              <label class="radio-opt"><input type="radio" name="hand" value="Gaucher" onchange="onHandChange()"><span>Gaucher</span></label>
+              <label class="radio-opt special"><input type="radio" name="hand" value="Ambidextre" onchange="onHandChange()"><span>Ambidextre ★</span></label>
             </div>
-            <small class="hint">L'ambidextre est rare et vénéré · Validation MJ requise</small>
+            <small class="hint">Droitier prie le jour, gaucher la nuit · Ambidextre rare et vénéré, validation MJ requise</small>
+            <div id="ambiBlock" class="religion-sub" style="display:none">
+              <select id="ambiStatus" onchange="updateReligionUI()">
+                <option value="Ambidextre classique">Ambidextre classique (hors du Palais)</option>
+                <option value="Déchu">Déchu (sans talent ni affinité)</option>
+                <option value="Élu">Élu ★ (voie complète, MJ requis)</option>
+              </select>
+            </div>
           </div>
           <div class="form-group">
             <label for="alignment">Alignement</label>
@@ -161,10 +131,95 @@
           </div>
         </div>
 
+        <!-- RELIGION -->
+        <div class="form-grid g2">
+          <div class="form-group">
+            <label for="religionType">Religion <span class="cult-status" id="religionStatus"></span></label>
+            <select id="religionType" onchange="updateReligionUI()">
+              <option value="gloree">☀️ Foi de Glorée</option>
+              <option value="demigrace">✨ Culte des Demi-Grâces</option>
+              <option value="gardiennes">🌀 Culte des Énergies Gardiennes</option>
+              <option value="emar">🕯️ Culte d'Emar</option>
+              <option value="autre">❔ Autre culte</option>
+              <option value="noncroyant">✖️ Non-croyant</option>
+            </select>
+            <small class="hint">Statut fixé par le Saint Empire d'Amba'hara · Reconnu, Toléré ou Rejeté</small>
+          </div>
+
+          <div class="form-group">
+            <!-- Foi de Glorée -->
+            <div id="relGloree" class="rel-block">
+              <label>Branche</label>
+              <div class="rel-branch" id="relBranch">Choisir la main dominante</div>
+              <label for="ordre">Saint Ordre des Jumeaux</label>
+              <select id="ordre" onchange="updateAll()">
+                <option value="">Aucune appartenance</option>
+                <option value="Les Perlerons">Les Perlerons · porteurs de la Voie</option>
+                <option value="Les Chevaliers Miroirs">Les Chevaliers Miroirs · guerriers sacrés</option>
+                <option value="Les Inquisiteurs">Les Inquisiteurs · juges et bourreaux</option>
+                <option value="Le Peuple du Souvenir">Le Peuple du Souvenir · archivistes</option>
+                <option value="Les Élus">Les Élus ★ · réservé à un Élu ambidextre</option>
+              </select>
+            </div>
+
+            <!-- Culte des Demi-Grâces -->
+            <div id="relDemigrace" class="rel-block" style="display:none">
+              <label for="dgFigure">Figure vénérée</label>
+              <select id="dgFigure" onchange="updateReligionUI()">
+                <option value="">— Choisir —</option>
+                <optgroup label="Demi-Dieux officiels (Épreuve de l'Empora)">
+                  <option>Azod, le Façonneur</option>
+                  <option>Irra, l'Insuffleuse</option>
+                  <option>Jare, l'Immuable</option>
+                  <option>Goddon, l'Abondant</option>
+                  <option>Van, l'Insinuateur</option>
+                  <option>Tain, Porteur de la Source</option>
+                  <option>Dordon, le Veilleur</option>
+                  <option>Miriel, l'Étreinte du Temps</option>
+                </optgroup>
+                <optgroup label="Demi-Dieux non officiels (élevés après l'Empora)">
+                  <option>Mohn, Légende Éternelle</option>
+                  <option>Aramat, l'Océan Pourpre</option>
+                  <option>Noya, le Voile Anarchique</option>
+                </optgroup>
+                <optgroup label="Autres figures">
+                  <option value="autre">Héros, entité ou figure mythique</option>
+                </optgroup>
+              </select>
+              <input type="text" id="dgFigureAutre" placeholder="Nom de la figure" style="display:none" oninput="updateAll()">
+              <label for="dgTendance">Tendance</label>
+              <select id="dgTendance" onchange="updateAll()">
+                <option value="hierarchique">Fidèle hiérarchique · Glorée reste suprême</option>
+                <option value="refutant">Réfutant · rejette la supériorité de Glorée</option>
+              </select>
+            </div>
+
+            <!-- Autre culte -->
+            <div id="relAutre" class="rel-block" style="display:none">
+              <label for="autreType">Type de culte</label>
+              <select id="autreType" onchange="updateAll()">
+                <optgroup label="Tolérés">
+                  <option value="deviant">Culte déviant · Glorée sous une forme altérée</option>
+                  <option value="local">Culte local extrême · miracle, chef charismatique</option>
+                </optgroup>
+                <optgroup label="Rejetés">
+                  <option value="fanatique">Culte fanatique · divinité nouvelle</option>
+                  <option value="abnegation">Culte d'abnégation · effacement total</option>
+                  <option value="fragmentation">Culte de fragmentation · anomalies du monde</option>
+                </optgroup>
+              </select>
+              <input type="text" id="autreNom" placeholder="Nom du culte (opt.)" oninput="updateAll()">
+            </div>
+
+            <!-- Info simple -->
+            <div id="relInfo" class="rel-block rel-info" style="display:none"></div>
+          </div>
+        </div>
+
         <div class="form-grid g2">
           <div class="form-group">
             <label for="class1">Classe Principale</label>
-            <select id="class1">
+            <select id="class1" onchange="updateAll()">
               <option value="">— Choisir —</option>
               <option value="Guerrier">⚔️ Guerrier</option>
               <option value="Assassin">🗡️ Assassin</option>
@@ -209,7 +264,7 @@
               <option>À la rue</option>
               <option>Pauvre</option>
               <option selected>Moyenne</option>
-              <option>Aisée</option>
+              <option>Aisé</option>
               <option>Noble</option>
               <option>Royale</option>
               <option>Divine</option>
@@ -230,19 +285,16 @@
             <label>Âge <span class="age-category-badge" id="ageCategoryBadge">Adulte</span></label>
             <div class="age-picker">
               <button type="button" class="arrow-btn" onclick="changeAge(-1)">◀</button>
-              <input type="number" id="age" class="age-input" min="1" value="25" oninput="updateAgeBadge()">
+              <input type="number" id="age" class="age-input" min="1" value="38" oninput="updateAgeBadge()">
               <button type="button" class="arrow-btn" onclick="changeAge(1)">▶</button>
             </div>
             <small class="hint" id="ageHint">Humain · Adulte : 18–59 ans</small>
           </div>
           <div class="form-group">
-            <label>Taille</label>
-            <div class="height-picker">
+            <label for="height">Taille <span class="opt">(cm)</span></label>
+            <div class="age-picker">
               <button type="button" class="arrow-btn" onclick="changeHeight(-1)">◀</button>
-              <div class="height-display">
-                <span id="heightVal">170</span>
-                <span class="height-unit">cm</span>
-              </div>
+              <input type="number" id="height" class="age-input" min="150" max="210" value="170" onchange="setHeight(this.value)">
               <button type="button" class="arrow-btn" onclick="changeHeight(1)">▶</button>
             </div>
             <small class="hint" id="heightHint">Humain · 150–210 cm</small>
@@ -273,30 +325,21 @@
 
         <div class="photo-area">
           <div class="photo-frame" id="photoFrame" onclick="document.getElementById('photoUpload').click()">
-            <!-- Corner ornaments -->
             <svg class="frame-svg" viewBox="0 0 320 400" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-              <!-- Border lines -->
               <rect x="10" y="10" width="300" height="380" fill="none" stroke="#c9a84c" stroke-width="1.5" opacity="0.6"/>
               <rect x="16" y="16" width="288" height="368" fill="none" stroke="#c9a84c" stroke-width="0.5" opacity="0.4"/>
-              <!-- Top-Left corner -->
               <path d="M10,40 L10,10 L40,10" fill="none" stroke="#d4a853" stroke-width="3"/>
               <circle cx="10" cy="10" r="3" fill="#d4a853"/>
-              <!-- Top-Right corner -->
               <path d="M280,10 L310,10 L310,40" fill="none" stroke="#d4a853" stroke-width="3"/>
               <circle cx="310" cy="10" r="3" fill="#d4a853"/>
-              <!-- Bottom-Left corner -->
               <path d="M10,360 L10,390 L40,390" fill="none" stroke="#d4a853" stroke-width="3"/>
               <circle cx="10" cy="390" r="3" fill="#d4a853"/>
-              <!-- Bottom-Right corner -->
               <path d="M280,390 L310,390 L310,360" fill="none" stroke="#d4a853" stroke-width="3"/>
               <circle cx="310" cy="390" r="3" fill="#d4a853"/>
-              <!-- Top center ornament -->
               <path d="M145,10 L155,4 L165,10" fill="none" stroke="#c9a84c" stroke-width="1.5"/>
               <circle cx="155" cy="10" r="2" fill="#c9a84c"/>
-              <!-- Bottom center ornament -->
               <path d="M145,390 L155,396 L165,390" fill="none" stroke="#c9a84c" stroke-width="1.5"/>
               <circle cx="155" cy="390" r="2" fill="#c9a84c"/>
-              <!-- Side mid ornaments -->
               <circle cx="10" cy="200" r="2" fill="#c9a84c"/>
               <circle cx="310" cy="200" r="2" fill="#c9a84c"/>
             </svg>
@@ -304,11 +347,11 @@
               <div class="photo-placeholder" id="photoPlaceholder">
                 <div class="ph-icon">🖼</div>
                 <p>Cliquer pour choisir un portrait</p>
-                <small>PNG · JPG · WEBP<br>Recommandé 400 × 500 px</small>
+                <small>PNG · JPG · WEBP · GIF<br>Recommandé 400 × 500 px</small>
               </div>
               <img id="photoPreview" src="" alt="Portrait du personnage">
             </div>
-            <input type="file" id="photoUpload" accept="image/*" style="display:none" onchange="loadPhoto(this)">
+            <input type="file" id="photoUpload" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none" onchange="loadPhoto(this)">
           </div>
           <div class="photo-meta">
             <div class="photo-note">
@@ -316,7 +359,7 @@
               <span>Les images sont uniquement destinées au loisir personnel.<br>Sources : Pinterest, IA, Artstation, Hero Forge…</span>
             </div>
             <button type="button" class="btn-sm" onclick="document.getElementById('photoUpload').click()">Choisir un Portrait</button>
-            <button type="button" class="btn-sm danger" id="removePhotoBtn" style="display:none" onclick="removePhoto()">Supprimer</button>
+            <button type="button" class="btn-sm danger" id="removePhotoBtn" style="display:none" onclick="setPhoto(null)">Supprimer</button>
           </div>
         </div>
       </section>
@@ -326,7 +369,7 @@
       <!-- ═══════════════════════════════════════════ -->
       <!-- SECTION 3 : STATISTIQUES                    -->
       <!-- ═══════════════════════════════════════════ -->
-      <section class="form-section">
+      <section class="form-section" id="statsSection">
         <h2 class="section-title">
           <span class="s-rule"></span>
           <span class="s-icon">🎲</span> Statistiques
@@ -336,96 +379,72 @@
         <div class="dice-notice">
           <div class="dice-icon">🎲</div>
           <div>
-            <strong>Dés du MJ</strong> — Le Maître de Jeu lance 6 dés et vous distribue les valeurs.<br>
-            Valeurs typiques : <span class="dice-vals">3 · 5 · 10 · 15 · 18 · 19</span>
+            <strong>Vos 6 dés de 20</strong> — Gardez les 6 ou relancez les 6, 6 lancers au maximum. Une seule fois, vous pouvez reprendre le lancer précédent. Un lancer ne donne jamais 6 dés sous 10.<br>
+            Une valeur par stat · Cliquez une stat remplie pour reprendre son dé · Validez pour figer la fiche.
           </div>
         </div>
 
         <!-- DICE ROLLER -->
         <div class="dice-roller" id="diceRoller">
           <div class="dr-header">
-            <span class="dr-title">🎲 Lancer les Dés</span>
-            <span class="dr-rerolls" id="drRerollsLeft">3 relances restantes</span>
+            <span class="dr-title">🎲 Dés de Statistiques</span>
+            <span class="dr-rerolls" id="drRerollsLeft">6 lancers max · 1 retour en arrière</span>
           </div>
-          <div class="dr-dice-row" id="drDiceRow">
-            <div class="dr-empty">Cliquez sur "Lancer" pour générer vos 6 valeurs.</div>
-          </div>
+          <div class="dr-dice-row" id="drDiceRow"></div>
           <div class="dr-actions">
-            <button type="button" class="btn-roll" id="btnRoll" onclick="rollDice()">⚄ Lancer les 6 dés</button>
-            <div class="dr-assign-hint" id="drAssignHint" style="display:none">
-              Cliquez sur une valeur, puis sur la stat à assigner.
-            </div>
+            <button type="button" class="btn-roll" id="btnRoll" onclick="rollStatDice()">⚄ Lancer les 6 dés</button>
+            <button type="button" class="btn-roll btn-undo" id="btnUndo" onclick="undoStatDice()" style="display:none">↶ Reprendre le lancer précédent (1 fois)</button>
+            <div class="dr-assign-hint" id="drAssignHint" style="display:none"></div>
           </div>
-          <div class="dr-assigned" id="drAssigned" style="display:none">
-            <span class="dr-assigned-lbl">Valeurs assignées :</span>
-            <span id="drAssignedList"></span>
+          <div class="dr-lock">
+            <button type="button" class="btn-roll btn-lock" id="btnLock" onclick="lockDice()" style="display:none">🔒 Valider mes dés</button>
+            <span class="dr-assign-hint" id="lockHint" style="display:none">Lancez aussi vos 2 dés de santé pour pouvoir valider.</span>
           </div>
         </div>
 
         <div class="stats-grid">
-          <div class="stat-card" data-stat="FOR">
+          <div class="stat-card" data-stat="FOR" onclick="onStatClick('FOR')">
             <div class="stat-name">FOR</div>
             <div class="stat-full-name">Force</div>
-            <input type="number" id="statFOR" class="stat-val" min="1" max="30" value="10" oninput="updateAll()">
-            <div class="stat-save-wrap">
-              <span class="save-lbl">Save</span>
-              <span class="save-val" id="saveFOR">+0</span>
-            </div>
+            <div class="stat-val empty" id="valFOR">—</div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveFOR">—</span></div>
           </div>
-          <div class="stat-card" data-stat="DEX">
+          <div class="stat-card" data-stat="DEX" onclick="onStatClick('DEX')">
             <div class="stat-name">DEX</div>
             <div class="stat-full-name">Dextérité</div>
-            <input type="number" id="statDEX" class="stat-val" min="1" max="30" value="10" oninput="updateAll()">
-            <div class="stat-save-wrap">
-              <span class="save-lbl">Save</span>
-              <span class="save-val" id="saveDEX">+0</span>
-            </div>
+            <div class="stat-val empty" id="valDEX">—</div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveDEX">—</span></div>
           </div>
-          <div class="stat-card" data-stat="CON">
+          <div class="stat-card" data-stat="CON" onclick="onStatClick('CON')">
             <div class="stat-name">CON</div>
             <div class="stat-full-name">Constitution</div>
-            <input type="number" id="statCON" class="stat-val" min="1" max="30" value="10" oninput="updateAll()">
-            <div class="stat-save-wrap">
-              <span class="save-lbl">Save</span>
-              <span class="save-val" id="saveCON">+0</span>
-            </div>
+            <div class="stat-val empty" id="valCON">—</div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveCON">—</span></div>
           </div>
-          <div class="stat-card" data-stat="INT">
+          <div class="stat-card" data-stat="INT" onclick="onStatClick('INT')">
             <div class="stat-name">INT</div>
             <div class="stat-full-name">Intelligence</div>
-            <input type="number" id="statINT" class="stat-val" min="1" max="30" value="10" oninput="updateAll()">
-            <div class="stat-save-wrap">
-              <span class="save-lbl">Save</span>
-              <span class="save-val" id="saveINT">+0</span>
-            </div>
+            <div class="stat-val empty" id="valINT">—</div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveINT">—</span></div>
           </div>
-          <div class="stat-card" data-stat="SAG">
+          <div class="stat-card" data-stat="SAG" onclick="onStatClick('SAG')">
             <div class="stat-name">SAG</div>
             <div class="stat-full-name">Sagesse</div>
-            <input type="number" id="statSAG" class="stat-val" min="1" max="30" value="10" oninput="updateAll()">
-            <div class="stat-save-wrap">
-              <span class="save-lbl">Save</span>
-              <span class="save-val" id="saveSAG">+0</span>
-            </div>
+            <div class="stat-val empty" id="valSAG">—</div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveSAG">—</span></div>
           </div>
-          <div class="stat-card" data-stat="CHA">
+          <div class="stat-card" data-stat="CHA" onclick="onStatClick('CHA')">
             <div class="stat-name">CHA</div>
             <div class="stat-full-name">Charisme</div>
-            <input type="number" id="statCHA" class="stat-val" min="1" max="30" value="10" oninput="updateAll()">
-            <div class="stat-save-wrap">
-              <span class="save-lbl">Save</span>
-              <span class="save-val" id="saveCHA">+0</span>
-            </div>
+            <div class="stat-val empty" id="valCHA">—</div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveCHA">—</span></div>
           </div>
         </div>
 
-        <!-- Conversion reminder -->
+        <!-- Conversion reminder (généré depuis la table des règles) -->
         <div class="save-table">
           <div class="st-title">Table de conversion Stat → Save</div>
-          <div class="st-grid">
-            <div class="st-row header"><span>Stat</span><span>1</span><span>2-3</span><span>4-5</span><span>6-7</span><span>8-9</span><span>10-11</span><span>12-13</span><span>14-15</span><span>16-17</span><span>18-19</span><span>20</span></div>
-            <div class="st-row"><span>Save</span><span>-5</span><span>-4</span><span>-3</span><span>-2</span><span>-1</span><span>0</span><span>+1</span><span>+2</span><span>+3</span><span>+4</span><span>+5</span></div>
-          </div>
+          <div class="st-grid" id="saveTableGrid"></div>
         </div>
 
         <!-- HP Section -->
@@ -433,23 +452,35 @@
           <div class="hp-card">
             <div class="hp-header">❤️ Santé Physique</div>
             <div class="hp-formula-row">
-              <span>Dé 1 (MJ)</span>
-              <input type="number" id="mjDie1" class="die-input" min="1" max="20" value="10" oninput="updateAll()">
+              <span>2 dés de 20</span>
+              <span class="hp-die" id="hpDie1">—</span>
               <span>+</span>
-              <span>Dé 2 (MJ)</span>
-              <input type="number" id="mjDie2" class="die-input" min="1" max="20" value="10" oninput="updateAll()">
-              <span>+ CON×3</span>
+              <span class="hp-die" id="hpDie2">—</span>
+              <span>+ CON × 3</span>
+              <span id="hpCon">(—)</span>
               <span class="hp-equals">=</span>
-              <span class="hp-result" id="hpTotal">50</span>
+              <span class="hp-result" id="hpTotal">—</span>
             </div>
-            <small class="hint">Minimum 15 · Le MJ lance les deux dés</small>
+            <div class="dr-actions hp-actions">
+              <button type="button" class="btn-roll" id="btnHpRoll" onclick="rollHpDice()">⚄ Lancer les 2 dés</button>
+              <button type="button" class="btn-roll btn-undo" id="btnHpUndo" onclick="undoHpDice()" style="display:none">↶ Précédent (1 fois)</button>
+              <span class="dr-rerolls" id="hpRerollsLeft">6 lancers max · 1 retour en arrière</span>
+            </div>
+            <div class="hp-current">
+              <label for="hpCurrent">PV actuels</label>
+              <input type="number" id="hpCurrent" class="die-input" min="0" disabled onchange="onHpCurrentChange()">
+              <span class="hp-max">/ <span id="hpMaxEcho">—</span></span>
+            </div>
+            <small class="hint">Minimum 15 · 3 points par point de Constitution</small>
           </div>
           <div class="hp-card">
             <div class="hp-header">🧠 Santé Mentale</div>
-            <div class="hp-formula-row">
-              <span class="hp-result">100 / 100%</span>
+            <div class="hp-current">
+              <label for="mentalCurrent">Actuelle</label>
+              <input type="number" id="mentalCurrent" class="die-input" min="0" max="100" value="100" onchange="onMentalChange()">
+              <span class="hp-max">/ 100%</span>
             </div>
-            <small class="hint">Influence le comportement en jeu</small>
+            <small class="hint">Influence uniquement le comportement du personnage</small>
           </div>
         </div>
       </section>
@@ -477,7 +508,7 @@
         </div>
 
         <div class="skills-extra-notice">
-          <small>⚠ Trois (+2) en stat à répartir selon le plaisir · Non cumulables sur la même compétence</small>
+          <small>⚠ Un seul +2 par compétence · Les compétences à deux stats prennent la moyenne des deux, arrondie à l'inférieur</small>
         </div>
       </section>
 
@@ -493,27 +524,23 @@
           <span class="s-rule"></span>
         </h2>
 
-        <div class="slots-notice">
-          Emplacements disponibles : <strong id="equipSlots">3</strong>
-          <span class="hint">(3 de base + 1 par point de Save CON positif · Un sac +3 emplacements)</span>
+        <div class="slots-notice" id="slotsNotice">
+          Emplacements utilisés : <strong id="slotsUsed">0</strong> / <strong id="equipSlots">3</strong>
+          <span class="hint" id="slotsDetail">(3 de base)</span>
         </div>
 
         <div class="equip-grid">
           <div class="equip-block">
             <h3 class="equip-h3">⚔️ Équipement Lourd</h3>
-            <small class="hint">Arme · Bouclier · Sac (1 slot chacun · 2 dagues jumelles = 1 slot)</small>
-            <div class="item-list" id="heavyList">
-              <div class="item-row"><input type="text" class="item-inp" placeholder="Ex : Épée courte"><button type="button" class="rm-btn" onclick="removeItem(this)">✕</button></div>
-            </div>
+            <small class="hint">1 ligne = 1 emplacement · Arme, bouclier, sac (2 dagues jumelles = 1) · Cochez « Sac » pour un sac classique (+3)</small>
+            <div class="item-list" id="heavyList"></div>
             <button type="button" class="add-btn" onclick="addItem('heavyList')">+ Ajouter un objet</button>
           </div>
 
           <div class="equip-block">
             <h3 class="equip-h3">👘 Équipement Descriptif</h3>
             <small class="hint">Apparence : vêtements, bijoux, accessoires (non comptabilisé)</small>
-            <div class="item-list" id="descList">
-              <div class="item-row"><input type="text" class="item-inp" placeholder="Ex : Manteau en cuir bleu"><button type="button" class="rm-btn" onclick="removeItem(this)">✕</button></div>
-            </div>
+            <div class="item-list" id="descList"></div>
             <button type="button" class="add-btn" onclick="addItem('descList')">+ Ajouter un objet</button>
           </div>
         </div>
@@ -521,21 +548,21 @@
         <div class="equip-block" style="margin-top:1.5rem">
           <h3 class="equip-h3">🎒 Inventaire</h3>
           <small class="hint">Objets utilitaires selon les capacités du personnage</small>
-          <div class="item-list" id="invList">
-            <div class="item-row"><input type="text" class="item-inp" placeholder="Ex : 3 rations de voyage"><button type="button" class="rm-btn" onclick="removeItem(this)">✕</button></div>
-          </div>
+          <div class="item-list" id="invList"></div>
           <button type="button" class="add-btn" onclick="addItem('invList')">+ Ajouter un objet</button>
         </div>
 
         <div class="money-section">
           <h3 class="equip-h3">💰 Monnaie</h3>
           <div class="money-grid">
-            <div class="coin copper"><label>Sou Cuivré (C)</label><input type="number" id="mCu" min="0" value="100"></div>
-            <div class="coin iron"><label>Denier de Fer (F)</label><input type="number" id="mFe" min="0" value="0"></div>
-            <div class="coin silver"><label>Florin d'Argent (A)</label><input type="number" id="mAg" min="0" value="0"></div>
-            <div class="coin gold"><label>Couronne Dorée (O)</label><input type="number" id="mAu" min="0" value="0"></div>
-            <div class="coin royal"><label>Sceau Royal (R)</label><input type="number" id="mR" min="0" value="0"></div>
+            <div class="coin copper"><label for="mC">Sou Cuivré (C)</label><input type="number" id="mC" min="0" value="100"></div>
+            <div class="coin iron"><label for="mF">Denier de Fer (F)</label><input type="number" id="mF" min="0" value="0"></div>
+            <div class="coin silver"><label for="mA">Florin d'Argent (A)</label><input type="number" id="mA" min="0" value="0"></div>
+            <div class="coin gold"><label for="mO">Couronne Dorée (O)</label><input type="number" id="mO" min="0" value="0"></div>
+            <div class="coin royal"><label for="mR">Sceau Royal (R)</label><input type="number" id="mR" min="0" value="0"></div>
+            <div class="coin pique"><label for="mP">Pièce de Pique (P)</label><input type="number" id="mP" min="0" value="0"></div>
           </div>
+          <small class="hint">Référence de base en cuivre · La Pièce de Pique n'a aucune valeur définie (marché noir)</small>
         </div>
       </section>
 
@@ -563,7 +590,7 @@
         <div class="form-grid g2">
           <div class="form-group">
             <label for="powers">Compétences / Pouvoirs / Reliques</label>
-            <textarea id="powers" rows="3" placeholder="Capacités spéciales, liens aux énergies ou reliques, dons particuliers…"></textarea>
+            <textarea id="powers" rows="3" placeholder="Capacités spéciales, liens aux Énergies ou aux reliques, dons particuliers…"></textarea>
           </div>
           <div class="form-group">
             <label for="relations">Relations et Alliances</label>
@@ -594,6 +621,42 @@
         </div>
       </section>
 
+      <div class="divider"><span>◆ ◆ ◆</span></div>
+
+      <!-- ═══════════════════════════════════════════ -->
+      <!-- SECTION 7 : ANNOTATIONS EN JEU              -->
+      <!-- ═══════════════════════════════════════════ -->
+      <section class="form-section">
+        <h2 class="section-title">
+          <span class="s-rule"></span>
+          <span class="s-icon">🖋</span> Annotations en Jeu
+          <span class="s-rule"></span>
+        </h2>
+
+        <div class="lore-tip">
+          🖋 Tout ce que votre personnage apprend en partie : noms, lieux, indices, dettes, rumeurs, promesses…
+        </div>
+
+        <textarea id="playNotes" class="notes-area" rows="16" placeholder="Session 1 · Arrivée à Passera&#10;Le marchand Orphérique du pont doit 3 deniers à la guilde…"></textarea>
+      </section>
+
+      <div class="divider"><span>◆ ◆ ◆</span></div>
+
+      <!-- ═══════════════════════════════════════════ -->
+      <!-- SECTION 8 : GAINS & PERTES DES SESSIONS     -->
+      <!-- ═══════════════════════════════════════════ -->
+      <section class="form-section">
+        <h2 class="section-title">
+          <span class="s-rule"></span>
+          <span class="s-icon">⚖️</span> Gains &amp; Pertes des Sessions
+          <span class="s-rule"></span>
+        </h2>
+
+        <small class="hint session-hint">À remplir en fin de session, puis reporter les changements dans l'équipement, la monnaie et la santé.</small>
+        <div class="session-list" id="sessionList"></div>
+        <button type="button" class="add-btn" onclick="addSession()">+ Nouvelle session</button>
+      </section>
+
       <!-- ═══════════════════════════════════════════ -->
       <!-- SAUVEGARDE / CHARGEMENT                      -->
       <!-- ═══════════════════════════════════════════ -->
@@ -609,16 +672,22 @@
             <button type="button" class="btn-save" onclick="saveCharacter()">
               <span>💾</span> Sauvegarder la Fiche
             </button>
-            <p class="save-hint">Télécharge un fichier <strong>.json</strong> avec toutes tes données.</p>
+            <p class="save-hint">Télécharge un fichier <strong>.json</strong> avec toutes tes données, dés compris.</p>
           </div>
           <div class="save-divider">ou</div>
           <div class="save-block">
             <label class="btn-save load" for="loadFile">
               <span>📂</span> Charger une Fiche
             </label>
-            <input type="file" id="loadFile" accept=".json" style="display:none" onchange="loadCharacter(this)">
+            <input type="file" id="loadFile" accept=".json,application/json" style="display:none" onchange="loadCharacter(this)">
             <p class="save-hint">Recharge un fichier <strong>.json</strong> sauvegardé et remplit le formulaire.</p>
           </div>
+        </div>
+        <p class="save-hint autosave-hint" id="autosaveHint">
+          La page garde aussi une copie automatique dans ce navigateur. Le fichier <strong>.json</strong> reste votre vraie sauvegarde.
+        </p>
+        <div class="new-sheet-row">
+          <button type="button" class="btn-sm danger" onclick="newSheet()">🗋 Nouvelle fiche</button>
         </div>
       </section>
 
@@ -627,12 +696,20 @@
       <!-- ═══════════════════════════════════════════ -->
       <div class="generate-area">
         <div class="divider gen-divider"><span>✦ ✦ ✦</span></div>
+
+        <div class="mj-panel" id="mjPanel" style="display:none">
+          <div class="mj-panel-title">⚠ À valider avec le MJ</div>
+          <ul id="mjList"></ul>
+        </div>
+
+        <div class="gen-error" id="genError" style="display:none"></div>
+
         <button type="button" class="btn-generate" onclick="generateSheet()">
           <span>📜</span>
-          Générer ma Fiche de Personnage — 3 Pages
+          Générer ma Fiche de Personnage
         </button>
         <p class="gen-hint">
-          Une nouvelle fenêtre s'ouvrira · 3 pages auto · <kbd>Ctrl+P</kbd> → <em>Enregistrer en PDF</em>
+          Une nouvelle fenêtre s'ouvrira · 3 pages, plus le carnet de jeu s'il est rempli · <kbd>Ctrl+P</kbd> → <em>Enregistrer en PDF</em>
         </p>
       </div>
 
