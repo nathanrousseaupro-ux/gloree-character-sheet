@@ -1460,3 +1460,117 @@ select.locked-select:not(:disabled) { opacity: 1; cursor: pointer; }
 .dice-roller.locked .die-chip:hover { transform: none; }
 .stat-card.locked { cursor: default; }
 .hp-current .die-input { width: 68px !important; }
+
+/* ── SANTÉ MENTALE · PALIERS ── */
+.save-mod {
+  font-family: var(--font-body);
+  font-size: 0.62rem;
+  font-style: italic;
+  color: var(--cream-dim);
+  min-height: 0.9em;
+}
+.mental-tier {
+  display: table;
+  margin: 0.2rem 0 0.4rem;
+  font-family: var(--font-head);
+  font-size: 0.66rem;
+  letter-spacing: 0.08em;
+  border-radius: 3px;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border);
+}
+.mental-banner {
+  border-radius: 6px;
+  padding: 0.55rem 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.88rem;
+  border: 1px solid var(--border);
+}
+.apogee  { color: #8fd6a8; border-color: #2a8050 !important; background: rgba(50,180,100,0.1); }
+.stable  { color: var(--cream-dim); }
+.ebranle { color: #d4903a; border-color: #8a5020 !important; background: rgba(180,120,50,0.1); }
+.brise   { color: #e07a7a; border-color: #8a2a2a !important; background: rgba(138,26,42,0.15); }
+
+/* ── BLESSURES · MALUS ── */
+.wounds-card { grid-column: 1 / -1; }
+.wounds-wrap {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+.body-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-areas:
+    ".   tete  ."
+    ".   cou   ."
+    "brd torse brg"
+    ".   dos   ."
+    "jbd .     jbg";
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+.w-tete  { grid-area: tete; }
+.w-cou   { grid-area: cou; }
+.w-brd   { grid-area: brd; }
+.w-torse { grid-area: torse; }
+.w-brg   { grid-area: brg; }
+.w-dos   { grid-area: dos; }
+.w-jbd   { grid-area: jbd; }
+.w-jbg   { grid-area: jbg; }
+.wound {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--cream-dim);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.25rem 0.3rem;
+  transition: all 0.15s;
+}
+.wound input { accent-color: #cc5555; }
+.wound:has(input:checked) { color: #ffb0b0; border-color: rgba(204,102,102,0.7); background: rgba(138,26,42,0.25); }
+.malus-box { display: flex; flex-direction: column; gap: 0.5rem; }
+.malus-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.malus-count {
+  font-family: var(--font-head);
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #e07a7a;
+  min-width: 3.2rem;
+  text-align: center;
+}
+.malus-result {
+  font-family: var(--font-head);
+  font-size: 0.85rem;
+  color: #e07a7a;
+  min-height: 1.2em;
+}
+#malusNote { padding: 0.35rem 0.6rem; font-size: 0.9rem; }
+
+@media (max-width: 700px) {
+  .wounds-wrap { grid-template-columns: 1fr; }
+}
+.malus-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--cream-dim);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.35rem 0.6rem;
+}
+.malus-toggle input { accent-color: #cc5555; }
+.malus-toggle:has(input:checked) { color: #ffb0b0; border-color: rgba(204,102,102,0.7); background: rgba(138,26,42,0.25); }

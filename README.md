@@ -82,6 +82,20 @@ La table vit dans `SAVE_TABLE` (main.js). La modifier met à jour les calculs et
 PV = max(15 ; Dé1 + Dé2 + CON × 3)
 ```
 
+### Santé mentale
+| Santé mentale | État | Effet |
+|---|---|---|
+| 90 à 100% | Apogée | +1 sur toutes les stats |
+| 41 à 89% | Stable | aucun |
+| 10 à 40% | Ébranlé | −1 sur toutes les stats |
+| moins de 10% | Brisé | −2 sur toutes les stats |
+
+Un nouveau personnage commence à 70%. Le modificateur s'ajoute à tous les Saves, donc à toutes les compétences. La fiche imprimée garde les valeurs de base et indique l'état.
+
+### Blessures et malus
+- **Blessures** à cocher : tête, cou, torse, dos, bras droit, bras gauche, jambe droite, jambe gauche.
+- **Malus** : un seul dé de 4 de défavorisation, actif ou non. Le bouton le lance, le résultat est retiré du jet concerné.
+
 ### Emplacements d'équipement lourd
 ```
 Emplacements = 3 + max(0, Save CON) + 3 par sac classique

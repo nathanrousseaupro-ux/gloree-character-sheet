@@ -24,6 +24,28 @@ const SAVE_TABLE = [null, -5, -4, -4, -3, -3, -2, -2, -1, -1, 0, 0, 1, 1, 2, 2, 
 const STAT_FLOOR = 10;
 const MAX_THROWS = 6;
 
+// Santé mentale : modificateur appliqué à tous les Saves, donc à toutes les compétences
+const MENTAL_TIERS = [
+  { min: 90, mod:  1, label: 'Apogée',  cls: 'apogee' },
+  { min: 41, mod:  0, label: 'Stable',  cls: 'stable' },
+  { min: 10, mod: -1, label: 'Ébranlé', cls: 'ebranle' },
+  { min:  0, mod: -2, label: 'Brisé',   cls: 'brise' },
+];
+
+// Blessures à cocher (côtés du personnage) et malus en dés de 4
+const WOUNDS = [
+  { id: 'tete',  label: 'Tête' },
+  { id: 'cou',   label: 'Cou' },
+  { id: 'brd',   label: 'Bras droit' },
+  { id: 'torse', label: 'Torse' },
+  { id: 'brg',   label: 'Bras gauche' },
+  { id: 'dos',   label: 'Dos' },
+  { id: 'jbd',   label: 'Jambe droite' },
+  { id: 'jbg',   label: 'Jambe gauche' },
+];
+const MALUS_MAX = 1;        // un seul dé de 4 de défavorisation
+const MENTAL_START = 70;    // santé mentale d'un nouveau personnage
+
 // Compétences. Deux stats = moyenne des deux stats (arrondie à l'inférieur), puis conversion en Save.
 // L'ordre est conservé pour rester compatible avec les anciennes sauvegardes.
 const SKILLS = [
@@ -156,7 +178,9 @@ const state = {
   photo: null,
   height: 170,
   hpCurrent: null,   // null = PV pleins (suit le maximum)
-  mental: 100,       // santé mentale actuelle, en %
+  mental: MENTAL_START, // santé mentale actuelle, en %
+  wounds: new Set(), // libellés des blessures cochées
+  malusDice: 0,      // nombre de d4 de défavorisation
   loading: true,     // vrai pendant l'initialisation ou un chargement
   dirty: false,      // modifié depuis la dernière sauvegarde .json
 };
@@ -220,6 +244,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderSaveTable();
   ['heavyList', 'descList', 'invList'].forEach(id => loadListItems(id, []));
   loadSessions([]);
+  renderWounds();
   applyRaceHints();
   setHeight(getRaceConfig().hDef);
   updateAgeBadge();
@@ -245,22 +270,31 @@ document.addEventListener('DOMContentLoaded', () => {
 //  MISE À JOUR GLOBALE
 // ══════════════════════════════════════════════════════
 
+function mentalTier(m) {
+  return MENTAL_TIERS.find(t => m >= t.min) || MENTAL_TIERS[MENTAL_TIERS.length - 1];
+}
+
 function updateAll() {
   const stats = getStats();
   const saves = getSaves(stats);
+  const tier  = mentalTier(state.mental);
 
   STAT_KEYS.forEach(k => {
     const vEl = $('val' + k);
     vEl.textContent = stats[k] === null ? '—' : stats[k];
     vEl.classList.toggle('empty', stats[k] === null);
+    const eff = saves[k] === null ? null : saves[k] + tier.mod;
     const sEl = $('save' + k);
-    sEl.textContent = fmt(saves[k]);
-    sEl.className = 'save-val ' + cls(saves[k]);
+    sEl.textContent = fmt(eff);
+    sEl.className = 'save-val ' + cls(eff);
+    $('mod' + k).textContent = (saves[k] !== null && tier.mod) ? `base ${fmt(saves[k])}` : '';
     document.querySelector(`.stat-card[data-stat="${k}"]`).classList.toggle('filled', stats[k] !== null);
   });
 
   updateHP(stats);
-  updateSkillScores(stats);
+  updateMentalTier(tier);
+  updateSkillScores(stats, tier.mod);
+  updateWoundSummary();
   updateEquipSlots(saves);
   updateReligionStatus();
   updateMjPanel();
@@ -540,8 +574,76 @@ function onHpCurrentChange() {
 }
 
 function onMentalChange() {
-  state.mental = clampInt($('mentalCurrent').value, 0, 100, 100);
+  state.mental = clampInt($('mentalCurrent').value, 0, 100, MENTAL_START);
   updateAll();
+}
+
+function updateMentalTier(tier) {
+  const effect = tier.mod ? `${fmt(tier.mod)} sur toutes les stats` : 'aucun effet sur les stats';
+  const el = $('mentalTier');
+  el.textContent = `${tier.label} · ${effect}`;
+  el.className = 'mental-tier ' + tier.cls;
+
+  const banner = $('mentalBanner');
+  banner.style.display = tier.mod ? 'block' : 'none';
+  banner.className = 'mental-banner ' + tier.cls;
+  banner.textContent = `🧠 Santé mentale ${state.mental}% · ${tier.label} · ${fmt(tier.mod)} sur toutes les stats, déjà inclus dans les Saves et les compétences`;
+}
+
+// ══════════════════════════════════════════════════════
+//  BLESSURES · MALUS
+// ══════════════════════════════════════════════════════
+
+function renderWounds() {
+  const grid = $('woundGrid');
+  grid.innerHTML = '';
+  WOUNDS.forEach(w => {
+    const lab = document.createElement('label');
+    lab.className = 'wound w-' + w.id;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.value = w.label;
+    cb.checked = state.wounds.has(w.label);
+    cb.addEventListener('change', () => {
+      if (cb.checked) state.wounds.add(w.label); else state.wounds.delete(w.label);
+      updateAll();
+    });
+    const span = document.createElement('span');
+    span.textContent = w.label;
+    lab.append(cb, span);
+    grid.appendChild(lab);
+  });
+}
+
+function getWounds() {
+  return WOUNDS.map(w => w.label).filter(l => state.wounds.has(l));
+}
+
+function updateWoundSummary() {
+  const list = getWounds();
+  $('woundSummary').textContent = list.length
+    ? `${list.length} blessure${list.length > 1 ? 's' : ''} · ${list.join(', ')}`
+    : 'Aucune blessure';
+  $('malusOn').checked = state.malusDice > 0;
+  $('btnMalus').disabled = state.malusDice === 0;
+}
+
+function setMalus(on) {
+  state.malusDice = on ? MALUS_MAX : 0;
+  $('malusResult').textContent = '';
+  updateAll();
+}
+
+const d4 = () => Math.floor(Math.random() * 4) + 1;
+
+function rollMalus() {
+  if (!state.malusDice) return;
+  const rolls = Array.from({ length: state.malusDice }, d4);
+  const total = rolls.reduce((a, b) => a + b, 0);
+  $('malusResult').textContent = rolls.length > 1
+    ? `${rolls.join(' + ')} = ${total} · retirer ${total} au jet`
+    : `${total} · retirer ${total} au jet`;
+  return { rolls, total };
 }
 
 // ══════════════════════════════════════════════════════
@@ -567,11 +669,12 @@ function renderSkillsGrid() {
   });
 }
 
-function updateSkillScores(stats) {
+function updateSkillScores(stats, mod) {
+  mod = mod || 0;
   SKILLS.forEach((skill, idx) => {
     const base  = skillBase(skill, stats);
     const bonus = state.bonus.has(skill.name) ? 2 : 0;
-    const total = base === null ? null : base + bonus;
+    const total = base === null ? null : base + bonus + mod;
     const el = $(`skillScore_${idx}`);
     el.textContent = fmt(total);
     el.className = 'skill-score ' + cls(total);
@@ -1134,6 +1237,10 @@ function getFormData() {
     hp:          computeHP(stats),
     hpCurrent:   computeHP(stats) === null ? null : currentHP(computeHP(stats)),
     mental:      state.mental,
+    mentalTier:  mentalTier(state.mental),
+    wounds:      getWounds(),
+    malusDice:   state.malusDice,
+    malusNote:   val('malusNote').trim(),
     slots:       computeSlots(saves),
 
     skillScores,
@@ -1200,6 +1307,9 @@ function collectSave() {
     photo: state.photo,
     hpCurrent: state.hpCurrent,
     mental: state.mental,
+    wounds: getWounds(),
+    malusDice: state.malusDice,
+    malusNote: val('malusNote'),
     playNotes: val('playNotes'),
     sessions: getSessions(),
   };
@@ -1392,7 +1502,13 @@ function applyLoadedFields(s) {
 
   // Partie en cours : santé actuelle, annotations, sessions
   state.hpCurrent = (s.hpCurrent === null || s.hpCurrent === undefined) ? null : clampInt(s.hpCurrent, 0, 9999, null);
-  state.mental    = clampInt(s.mental, 0, 100, 100);
+  state.mental    = clampInt(s.mental, 0, 100, MENTAL_START);
+  const known     = WOUNDS.map(w => w.label);
+  state.wounds    = new Set((Array.isArray(s.wounds) ? s.wounds : []).filter(w => known.includes(w)));
+  renderWounds();
+  state.malusDice = clampInt(s.malusDice, 0, MALUS_MAX, 0);
+  setText('malusNote', typeof s.malusNote === 'string' ? s.malusNote : '');
+  $('malusResult').textContent = '';
   setText('playNotes', typeof s.playNotes === 'string' ? s.playNotes : '');
   loadSessions(s.sessions);
 

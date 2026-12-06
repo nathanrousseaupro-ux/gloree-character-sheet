@@ -402,42 +402,44 @@
           </div>
         </div>
 
+        <div class="mental-banner" id="mentalBanner" style="display:none"></div>
+
         <div class="stats-grid">
           <div class="stat-card" data-stat="FOR" onclick="onStatClick('FOR')">
             <div class="stat-name">FOR</div>
             <div class="stat-full-name">Force</div>
             <div class="stat-val empty" id="valFOR">—</div>
-            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveFOR">—</span></div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveFOR">—</span><span class="save-mod" id="modFOR"></span></div>
           </div>
           <div class="stat-card" data-stat="DEX" onclick="onStatClick('DEX')">
             <div class="stat-name">DEX</div>
             <div class="stat-full-name">Dextérité</div>
             <div class="stat-val empty" id="valDEX">—</div>
-            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveDEX">—</span></div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveDEX">—</span><span class="save-mod" id="modDEX"></span></div>
           </div>
           <div class="stat-card" data-stat="CON" onclick="onStatClick('CON')">
             <div class="stat-name">CON</div>
             <div class="stat-full-name">Constitution</div>
             <div class="stat-val empty" id="valCON">—</div>
-            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveCON">—</span></div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveCON">—</span><span class="save-mod" id="modCON"></span></div>
           </div>
           <div class="stat-card" data-stat="INT" onclick="onStatClick('INT')">
             <div class="stat-name">INT</div>
             <div class="stat-full-name">Intelligence</div>
             <div class="stat-val empty" id="valINT">—</div>
-            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveINT">—</span></div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveINT">—</span><span class="save-mod" id="modINT"></span></div>
           </div>
           <div class="stat-card" data-stat="SAG" onclick="onStatClick('SAG')">
             <div class="stat-name">SAG</div>
             <div class="stat-full-name">Sagesse</div>
             <div class="stat-val empty" id="valSAG">—</div>
-            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveSAG">—</span></div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveSAG">—</span><span class="save-mod" id="modSAG"></span></div>
           </div>
           <div class="stat-card" data-stat="CHA" onclick="onStatClick('CHA')">
             <div class="stat-name">CHA</div>
             <div class="stat-full-name">Charisme</div>
             <div class="stat-val empty" id="valCHA">—</div>
-            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveCHA">—</span></div>
+            <div class="stat-save-wrap"><span class="save-lbl">Save</span><span class="save-val" id="saveCHA">—</span><span class="save-mod" id="modCHA"></span></div>
           </div>
         </div>
 
@@ -477,10 +479,31 @@
             <div class="hp-header">🧠 Santé Mentale</div>
             <div class="hp-current">
               <label for="mentalCurrent">Actuelle</label>
-              <input type="number" id="mentalCurrent" class="die-input" min="0" max="100" value="100" onchange="onMentalChange()">
+              <input type="number" id="mentalCurrent" class="die-input" min="0" max="100" value="70" onchange="onMentalChange()">
               <span class="hp-max">/ 100%</span>
             </div>
-            <small class="hint">Influence uniquement le comportement du personnage</small>
+            <div class="mental-tier" id="mentalTier"></div>
+            <small class="hint">70% pour un nouveau personnage · 90–100% Apogée +1 · 41–89% aucun effet · 10–40% −1 · moins de 10% −2, sur toutes les stats</small>
+          </div>
+
+          <div class="hp-card wounds-card">
+            <div class="hp-header">🩸 Blessures &amp; Malus</div>
+            <div class="wounds-wrap">
+              <div>
+                <div class="body-grid" id="woundGrid"></div>
+                <small class="hint" id="woundSummary">Aucune blessure</small>
+              </div>
+              <div class="malus-box">
+                <label>Malus · dé de 4 de défavorisation</label>
+                <div class="malus-row">
+                  <label class="malus-toggle"><input type="checkbox" id="malusOn" onchange="setMalus(this.checked)"><span>Malus actif · 1d4</span></label>
+                  <button type="button" class="btn-roll" id="btnMalus" onclick="rollMalus()" disabled>⚄ Lancer le d4</button>
+                </div>
+                <div class="malus-result" id="malusResult"></div>
+                <input type="text" id="malusNote" placeholder="Cause du malus (opt.) · ex. bras droit cassé">
+                <small class="hint">Un seul dé de 4 au maximum, son résultat est retiré du jet concerné</small>
+              </div>
+            </div>
           </div>
         </div>
       </section>

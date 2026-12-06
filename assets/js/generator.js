@@ -77,6 +77,11 @@ function buildSheetHTML(d) {
 
   const rollInfo = (n, undo) => `lancer ${n} sur ${MAX_THROWS}${undo ? ' · retour en arrière utilisé' : ''}`;
   const diceLine = `Dés tirés : ${d.dice.join(' · ')} (${rollInfo(d.diceRolls, d.diceUndo)})`;
+  const t = d.mentalTier;
+  const tierTxt = t.mod ? `${t.label}, ${fmt(t.mod)} sur toutes les stats` : `${t.label}, aucun effet`;
+  const malusTxt = d.malusDice ? `${d.malusDice}d4${d.malusNote ? ` (${d.malusNote})` : ''}` : 'aucun';
+  const woundTxt = d.wounds.length ? d.wounds.join(', ') : 'aucune';
+  const stateLine = `Blessures : ${woundTxt} · Malus : ${malusTxt}`;
   const hpDetail = `2 dés de 20 (${d.hpDice.join(' + ')}) + CON ${d.stats.CON} × 3 · ${rollInfo(d.hpRolls, d.hpUndo)}`;
 
   /* COMPÉTENCES en 2 colonnes */
@@ -297,8 +302,9 @@ body{background:var(--bg);color:var(--cr);font-family:var(--fb);font-size:9.5pt;
       <div class="note">${esc(diceLine)}</div>
       <div class="hp-row">
         <div class="hp-c"><div class="hp-l">❤️ Santé Physique</div><div class="hp-v">${d.hpCurrent} / ${d.hp}</div><div class="hp-d">${esc(hpDetail)}</div></div>
-        <div class="hp-c"><div class="hp-l">🧠 Santé Mentale</div><div class="hp-v">${d.mental} / 100%</div></div>
+        <div class="hp-c"><div class="hp-l">🧠 Santé Mentale</div><div class="hp-v">${d.mental} / 100%</div><div class="hp-d">${esc(tierTxt)}</div></div>
       </div>
+      <div class="note">${esc(stateLine)}${t.mod ? ' · Saves et compétences ci-dessus en valeurs de base' : ''}</div>
     </div>
 
     <div class="sec">
@@ -387,7 +393,8 @@ body{background:var(--bg);color:var(--cr);font-family:var(--fb);font-size:9.5pt;
     <div class="sec">
       <div class="st">❤️ État actuel</div>
       <div class="note" style="margin-top:0;font-style:normal;font-size:.84rem;color:var(--cr)">
-        Santé physique ${d.hpCurrent} / ${d.hp} &ensp;·&ensp; Santé mentale ${d.mental} / 100%
+        Santé physique ${d.hpCurrent} / ${d.hp} &ensp;·&ensp; Santé mentale ${d.mental} / 100% (${esc(tierTxt)})<br>
+        ${esc(stateLine)}
       </div>
     </div>
 
