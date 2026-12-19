@@ -17,6 +17,8 @@ function newGameState(code) {
     map: null,                    // { id, w, h } — l'image elle-même voyage à part
     grid: { size: 50, ox: 0, oy: 0, show: true, opacity: 0.45, color: '#000000' },
     tokens: [],                   // { id, name, color, x, y (en cases), owner: playerId | null }
+    blocked: [],                  // cases grises inaccessibles, 'x,y'
+    marks: {},                    // marqueurs : 'c:x,y' (case), 'h:x,y' (ligne du haut), 'v:x,y' (ligne de gauche) -> { color, by }
     players: {},                  // playerId -> { name, color, online }
     mode: 'visite',               // 'visite' | 'combat'
     turn: { order: [], active: null }, // ordre de passage (fil « Déroulé MJ »)
@@ -39,16 +41,21 @@ function addLog(s, kind, text, data) {
 
 /* Case libre la plus proche du centre de la carte. */
 function freeCellNear(s, cx, cy) {
-  const taken = new Set(s.tokens.map(t => t.x + ',' + t.y));
+  const taken = new Set(s.tokens.map(t => t.x + ',' + t.y).concat(s.blocked || []));
+  const cols = gridCols(s), rows = gridRows(s);
   for (let r = 0; r < 50; r++) {
     for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
       const x = cx + dx, y = cy + dy;
-      if (x >= 0 && y >= 0 && !taken.has(x + ',' + y)) return { x, y };
+      if (x >= 0 && y >= 0 && x < cols && y < rows && !taken.has(x + ',' + y)) return { x, y };
     }
   }
   return { x: cx, y: cy };
 }
+
+const MARK_RE = /^[chv]:\d{1,3},\d{1,3}$/;
+const CELL_RE = /^\d{1,3},\d{1,3}$/;
+function isBlocked(s, x, y) { return (s.blocked || []).includes(x + ',' + y); }
 
 function centerCell(s) { return { x: Math.floor(gridCols(s) / 2), y: Math.floor(gridRows(s) / 2) }; }
 
@@ -82,6 +89,7 @@ const ACTIONS = {
     if (!by.isGM && s.mode === 'combat' && s.turn.active && s.turn.active !== t.id) return false;
     const x = clampInt(p.x, 0, 999), y = clampInt(p.y, 0, 999);
     if (t.x === x && t.y === y) return false;
+    if (!by.isGM && isBlocked(s, x, y)) return false;   // case grise : interdite aux joueurs
     t.x = x; t.y = y;
     return true;
   },
@@ -124,6 +132,46 @@ const ACTIONS = {
     if (p.show != null) g.show = !!p.show;
     if (p.opacity != null) g.opacity = Math.min(1, Math.max(0.05, Number(p.opacity) || 0.45));
     if (p.color != null && /^#[0-9a-f]{6}$/i.test(p.color)) g.color = p.color;
+    return true;
+  },
+  /* Marqueur de couleur posé (ou retiré si color est vide) par n'importe qui.
+     Un joueur ne retire que ses propres marqueurs, le MJ retire tout. */
+  setMark(s, by, p) {
+    if (typeof p.key !== 'string' || !MARK_RE.test(p.key)) return false;
+    s.marks = s.marks || {};
+    const cur = s.marks[p.key];
+    if (!p.color) {
+      if (!cur || (!by.isGM && cur.by !== by.playerId)) return false;
+      delete s.marks[p.key];
+      return true;
+    }
+    if (!/^#[0-9a-f]{6}$/i.test(p.color)) return false;
+    if (cur && !by.isGM && cur.by !== by.playerId) return false;
+    s.marks[p.key] = { color: p.color, by: by.isGM ? 'mj' : by.playerId };
+    return true;
+  },
+  clearMarks(s, by) {
+    if (!by.isGM) return false;
+    s.marks = {};
+    return true;
+  },
+  /* Cases grises : cells = ['x,y', …], blocked = true/false. all = 'block' | 'open' pour toute la carte. */
+  setBlocked(s, by, p) {
+    if (!by.isGM) return false;
+    if (p.all === 'open') { s.blocked = []; return true; }
+    if (p.all === 'block') {
+      const cols = gridCols(s), rows = gridRows(s), out = [];
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) out.push(x + ',' + y);
+      s.blocked = out;
+      return true;
+    }
+    if (!Array.isArray(p.cells)) return false;
+    const set = new Set(s.blocked || []);
+    p.cells.slice(0, 20000).forEach(c => {
+      if (typeof c !== 'string' || !CELL_RE.test(c)) return;
+      if (p.blocked) set.add(c); else set.delete(c);
+    });
+    s.blocked = [...set];
     return true;
   },
   setMode(s, by, p) {

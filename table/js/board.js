@@ -15,6 +15,7 @@ class Board {
     this.mapSrc = null;
     this.calib = null;          // points cliqués pendant l'étalonnage
     this.drag = null;
+    this.tool = 'move';         // 'move' | 'mark' | 'block'
 
     root.innerHTML = '';
     this.world = el('div', 'world');
@@ -24,7 +25,7 @@ class Board {
     this.blank = el('div', 'map-blank');
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.classList.add('grid');
-    this.svg.innerHTML = '<defs><pattern id="gridPat" patternUnits="userSpaceOnUse"><path fill="none"/></pattern></defs><rect width="100%" height="100%" fill="url(#gridPat)"/><g class="calib"></g>';
+    this.svg.innerHTML = '<defs><pattern id="gridPat" patternUnits="userSpaceOnUse"><path fill="none"/></pattern></defs><g class="blocked"></g><rect class="grid-lines" width="100%" height="100%" fill="url(#gridPat)"/><g class="marks"></g><g class="calib"></g>';
     this.tokensLayer = el('div', 'tokens');
     this.world.append(this.blank, this.img, this.svg, this.tokensLayer);
     root.append(this.world);
@@ -61,11 +62,63 @@ class Board {
     path.setAttribute('d', `M ${g.size} 0 L 0 0 0 ${g.size}`);
     path.setAttribute('stroke', g.color);
     path.setAttribute('stroke-width', Math.max(1, g.size / 40));
-    this.svg.querySelector('rect').style.opacity = g.show ? g.opacity : 0;
+    this.svg.querySelector('.grid-lines').style.opacity = g.show ? g.opacity : 0;
 
+    this.renderCells();
     this.renderTokens();
     this.renderCalib();
     if (first) this.fit();
+  }
+
+  setTool(tool) {
+    this.tool = tool;
+    this.root.dataset.tool = tool;
+  }
+
+  /* Cases grises et marqueurs de couleur. */
+  renderCells() {
+    const s = this.state, g = s.grid, z = g.size;
+    let blocked = new Set(s.blocked || []);
+    if (this.drag && this.drag.kind === 'paint') {
+      this.drag.cells.forEach(c => { if (this.drag.value) blocked.add(c); else blocked.delete(c); });
+    }
+    let html = '';
+    blocked.forEach(c => {
+      const [x, y] = c.split(',').map(Number);
+      html += `<rect x="${g.ox + x * z}" y="${g.oy + y * z}" width="${z}" height="${z}"/>`;
+    });
+    this.svg.querySelector('.blocked').innerHTML = html;
+
+    html = '';
+    Object.entries(s.marks || {}).forEach(([key, m]) => {
+      if (!/^#[0-9a-f]{6}$/i.test(m.color)) return;
+      const kind = key[0];
+      const [x, y] = key.slice(2).split(',').map(Number);
+      const px = g.ox + x * z, py = g.oy + y * z;
+      if (kind === 'c') {
+        const i = z * 0.12;
+        html += `<rect class="mk-cell" x="${px + i}" y="${py + i}" width="${z - 2 * i}" height="${z - 2 * i}" rx="${z * 0.08}" fill="${m.color}" stroke="${m.color}" stroke-width="${z * 0.05}"/>`;
+      } else {
+        const x2 = kind === 'h' ? px + z : px, y2 = kind === 'v' ? py + z : py;
+        html += `<line class="mk-edge" x1="${px}" y1="${py}" x2="${x2}" y2="${y2}" stroke="${m.color}" stroke-width="${z * 0.14}"/>`;
+      }
+    });
+    this.svg.querySelector('.marks').innerHTML = html;
+  }
+
+  /* Case ou ligne visée : près d'un bord (20 % de la case) = la ligne. */
+  targetAt(clientX, clientY, edges) {
+    const g = this.state.grid, p = this.toWorld(clientX, clientY);
+    const fx = (p.x - g.ox) / g.size, fy = (p.y - g.oy) / g.size;
+    const cx = Math.floor(fx), cy = Math.floor(fy);
+    if (cx < 0 || cy < 0) return null;
+    if (edges) {
+      const dx = fx - cx, dy = fy - cy;
+      const opts = [[dx, 'v:' + cx + ',' + cy], [1 - dx, 'v:' + (cx + 1) + ',' + cy], [dy, 'h:' + cx + ',' + cy], [1 - dy, 'h:' + cx + ',' + (cy + 1)]];
+      opts.sort((a, b) => a[0] - b[0]);
+      if (opts[0][0] < 0.2) return opts[0][1];
+    }
+    return 'c:' + cx + ',' + cy;
   }
 
   renderTokens() {
@@ -179,7 +232,16 @@ class Board {
       if (this.calib.pts.length === 2) this.calib.cb(this.calib.pts[0], this.calib.pts[1]);
       return;
     }
-    const tokNode = e.target.closest('.token');
+    if (this.tool === 'block' && this.state) {
+      const k = this.targetAt(e.clientX, e.clientY, false);
+      if (!k) return;
+      const cell = k.slice(2);
+      this.drag = { kind: 'paint', value: !(this.state.blocked || []).includes(cell), cells: new Set([cell]) };
+      this.renderCells();
+      e.preventDefault();
+      return;
+    }
+    const tokNode = this.tool === 'move' && e.target.closest('.token');
     if (tokNode && this.state) {
       const t = this.state.tokens.find(t => t.id === tokNode.dataset.id);
       if (t && this.opts.canMove(t)) {
@@ -190,12 +252,16 @@ class Board {
         return;
       }
     }
-    this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y };
+    this.drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, vx: this.view.x, vy: this.view.y, moved: false };
     this.root.classList.add('panning');
   }
   onMoveEvt(e) {
     if (!this.drag) return;
-    if (this.drag.kind === 'pan') {
+    if (this.drag.kind === 'paint') {
+      const k = this.targetAt(e.clientX, e.clientY, false);
+      if (k && !this.drag.cells.has(k.slice(2))) { this.drag.cells.add(k.slice(2)); this.renderCells(); }
+    } else if (this.drag.kind === 'pan') {
+      if (Math.abs(e.clientX - this.drag.sx) + Math.abs(e.clientY - this.drag.sy) > 6) this.drag.moved = true;
       this.view.x = this.drag.vx + e.clientX - this.drag.sx;
       this.view.y = this.drag.vy + e.clientY - this.drag.sy;
       this.applyView();
@@ -210,6 +276,15 @@ class Board {
     const d = this.drag;
     this.drag = null;
     this.root.classList.remove('panning');
+    if (d.kind === 'paint') { this.opts.onPaint([...d.cells], d.value); this.renderCells(); return; }
+    if (d.kind === 'pan') {
+      // Outil marqueur : un clic sans glisser pose ou retire un marqueur.
+      if (this.tool === 'mark' && !d.moved && this.state) {
+        const k = this.targetAt(e.clientX, e.clientY, true);
+        if (k) this.opts.onMark(k);
+      }
+      return;
+    }
     if (d.kind !== 'token') return;
     d.node.classList.remove('dragging');
     const g = this.state.grid;

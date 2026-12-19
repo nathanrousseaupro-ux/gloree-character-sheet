@@ -77,7 +77,7 @@ body:not(.is-gm) .gm-only, body:not(.is-player) .player-only { display: none !im
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .map-img, .map-blank { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-blank { background: radial-gradient(ellipse at center, #2a2216, #17120b); }
-.grid { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.grid { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .grid .calib circle { fill: var(--gold-lite); stroke: #000; }
 .grid .calib line { stroke: var(--gold-lite); }
 .board-tools { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
@@ -99,6 +99,18 @@ body:not(.is-gm) .gm-only, body:not(.is-player) .player-only { display: none !im
   position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 2px;
   font: 600 max(11px, .42em) var(--font-body); white-space: nowrap; background: rgba(0,0,0,.65); padding: 0 5px; border-radius: 4px;
 }
+
+.grid .blocked rect { fill: #6a6a6a; opacity: .72; }
+.grid .marks .mk-cell { fill-opacity: .5; }
+.grid .marks .mk-edge { stroke-linecap: round; }
+.board[data-tool=mark], .board[data-tool=block] { cursor: crosshair; }
+.board[data-tool=mark] .token, .board[data-tool=block] .token { pointer-events: none; }
+.tool-bar { position: absolute; left: 12px; top: 12px; right: 64px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; pointer-events: none; }
+.tool-bar > * { pointer-events: auto; }
+.tool-bar button { background: rgba(18,14,8,.9); }
+.tool-bar button.on { background: var(--gold); color: #1a1206; }
+.tool-hint { font-size: 14px; font-style: italic; color: var(--cream); background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 4px; pointer-events: none !important; }
+.tool-hint:empty { display: none; }
 
 /* ── Panneau ── */
 .side { width: 330px; flex: none; border-left: 1px solid var(--border); background: var(--bg-card); display: flex; flex-direction: column; min-height: 0; }

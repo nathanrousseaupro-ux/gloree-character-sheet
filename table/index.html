@@ -46,6 +46,13 @@
 <main id="table" class="table" hidden>
   <div class="board-wrap">
     <div id="board" class="board"></div>
+    <div class="tool-bar">
+      <button type="button" data-tool="move" class="on" title="Déplacer les pions et la vue">✋ Déplacer</button>
+      <button type="button" data-tool="mark" title="Poser des marqueurs de couleur">● Marquer</button>
+      <input type="color" id="markColor" value="#e8c97a" aria-label="Couleur du marqueur">
+      <button type="button" data-tool="block" class="gm-only" title="Griser les cases inaccessibles">▦ Cases grises</button>
+      <span id="toolHint" class="tool-hint"></span>
+    </div>
     <div class="board-tools">
       <button type="button" id="zoomIn" title="Zoomer">＋</button>
       <button type="button" id="zoomOut" title="Dézoomer">－</button>
@@ -113,6 +120,17 @@
           <input id="gridOpacity" type="range" min="0.05" max="1" step="0.05" aria-label="Opacité de la grille">
         </div>
         <p id="gridInfo" class="hint"></p>
+      </div>
+
+      <!-- MJ : zone jouable -->
+      <div class="block gm-only">
+        <h3>Zone jouable</h3>
+        <p class="hint">Pour partir d'une zone jouable : « Tout griser », puis l'outil ▦ Cases grises pour rouvrir les cases où l'on peut aller.</p>
+        <div class="seg">
+          <button type="button" id="btnBlockAll">Tout griser</button>
+          <button type="button" id="btnOpenAll">Tout ouvrir</button>
+        </div>
+        <button type="button" id="btnClearMarks" class="mini" style="margin-top:6px;width:100%">Effacer tous les marqueurs</button>
       </div>
 
       <!-- MJ : pions -->

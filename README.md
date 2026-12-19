@@ -173,6 +173,8 @@ Plateau partagé en temps réel entre le MJ et les joueurs : https://nathanrouss
 - **Le MJ** clique « Créer une partie » et obtient un code (ex. `K7XQ2`) et un lien à partager. Sa page héberge la partie : il la garde ouverte pendant la séance. La partie est gardée dans son navigateur, « Reprendre la partie » rouvre le même code après un rechargement.
 - **Les joueurs** saisissent le nom de leur personnage et le code, ou ouvrent le lien. Chacun reçoit un pion et ne peut déplacer que le sien.
 - **Carte** : le MJ importe une image (réduite à 3000 px de côté au plus). La grille se règle à la main ou avec « Régler la grille avec une porte » : on clique les deux bords d'un encadrement de porte, on indique sa largeur (1 m par défaut), et une case vaut 1 m.
+- **Marqueurs** (tout le monde) : outil « ● Marquer », un clic sur une case pose un marqueur de couleur, un clic près d'une ligne trace un trait sur la ligne. Re-cliquer retire.
+- **Cases grises** (MJ) : outil « ▦ Cases grises », clic ou glisser pour griser ou rouvrir. Les joueurs ne peuvent pas y entrer. « Tout griser » puis rouvrir les cases jouables permet de définir la zone jouable dès le début.
 - **MJ** : pions de PNJ, bascule mode visite / mode combat, journal partagé.
 
 ### Technique

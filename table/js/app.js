@@ -45,6 +45,8 @@ async function startHost(resume) {
   let state = resume ? Store.loadHost() : null;
   if (!state) state = newGameState(genCode());
   Object.values(state.players).forEach(p => { p.online = false; });
+  state.blocked = state.blocked || [];
+  state.marks = state.marks || {};
   app.role = 'gm';
   app.state = state;
   if (state.map) {
@@ -254,7 +256,15 @@ function enterTable() {
     myPlayerId,
     canMove: t => isGM() || (t.owner && t.owner === myPlayerId()),
     onMove: (id, x, y) => act('moveToken', { id, x, y }),
+    onPaint: (cells, blocked) => gmAction('setBlocked', { cells, blocked }),
+    onMark: key => {
+      const cur = (app.state.marks || {})[key];
+      const color = $('markColor').value;
+      const mine = cur && (isGM() || cur.by === myPlayerId());
+      act('setMark', { key, color: mine && cur.color.toLowerCase() === color.toLowerCase() ? '' : color });
+    },
   });
+  if (!isGM()) { const t = myToken(); if (t) $('markColor').value = t.color; }
   if (app.mapData) app.board.setMap(app.mapData.data);
   else app.board.setMap(null);
   renderAll();
@@ -400,6 +410,18 @@ function bind() {
     endCalib();
   };
 
+  // Outils du plateau
+  document.querySelectorAll('[data-tool]').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
+      app.board.setTool(b.dataset.tool);
+      $('toolHint').textContent = TOOL_HINTS[b.dataset.tool] || '';
+    };
+  });
+  $('btnBlockAll').onclick = () => gmAction('setBlocked', { all: 'block' });
+  $('btnOpenAll').onclick = () => gmAction('setBlocked', { all: 'open' });
+  $('btnClearMarks').onclick = () => gmAction('clearMarks', {});
+
   // MJ : pions et mode
   $('npcForm').onsubmit = e => {
     e.preventDefault();
@@ -415,6 +437,12 @@ function bind() {
   window.addEventListener('resize', () => { if (app.board) app.board.applyView(); });
   window.addEventListener('beforeunload', () => { if (app.conn) app.conn.close(); });
 }
+
+const TOOL_HINTS = {
+  move: '',
+  mark: 'Clic sur une case : marqueur de couleur. Clic près d\'une ligne : trait sur la ligne. Re-clic : retire.',
+  block: 'Clic ou glisser : grise ou rouvre les cases. Les joueurs ne peuvent pas entrer sur une case grise.',
+};
 
 function endCalib() {
   app.calibPts = null;
