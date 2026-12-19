@@ -163,3 +163,19 @@ Les images de personnage utilisées dans les fiches sont la responsabilité des 
 - HTML5, CSS3 pur, JavaScript Vanilla (ES6+)
 - Google Fonts : Cinzel · Cinzel Decorative · EB Garamond
 - Aucune dépendance · Aucun build requis
+
+---
+
+## 🗺️ Table de jeu (`/table/`)
+
+Plateau partagé en temps réel entre le MJ et les joueurs : https://nathanrousseaupro-ux.github.io/gloree-character-sheet/table/
+
+- **Le MJ** clique « Créer une partie » et obtient un code (ex. `K7XQ2`) et un lien à partager. Sa page héberge la partie : il la garde ouverte pendant la séance. La partie est gardée dans son navigateur, « Reprendre la partie » rouvre le même code après un rechargement.
+- **Les joueurs** saisissent le nom de leur personnage et le code, ou ouvrent le lien. Chacun reçoit un pion et ne peut déplacer que le sien.
+- **Carte** : le MJ importe une image (réduite à 3000 px de côté au plus). La grille se règle à la main ou avec « Régler la grille avec une porte » : on clique les deux bords d'un encadrement de porte, on indique sa largeur (1 m par défaut), et une case vaut 1 m.
+- **MJ** : pions de PNJ, bascule mode visite / mode combat, journal partagé.
+
+### Technique
+- Aucun serveur à soi : connexion directe entre navigateurs avec [PeerJS](https://peerjs.com/) (copie locale dans `table/vendor/`). Le serveur public de PeerJS sert seulement à mettre les navigateurs en relation.
+- `?local=1` : test dans plusieurs onglets du même navigateur, sans réseau. `?peer=hote:port` : autre serveur de mise en relation.
+- `table/js/game.js` : état de la partie et actions (déplacer, grille, mode…). Toute modification passe par une action nommée que le MJ valide puis diffuse. Les prochaines fonctions (fiche, jets de dés, ordre de passage) s'y ajoutent.

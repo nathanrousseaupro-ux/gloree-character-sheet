@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Glorée — Table de jeu</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🎲%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/table.css">
+</head>
+<body>
+
+<header class="topbar">
+  <h1>Glorée <span>· Table de jeu</span></h1>
+  <div class="top-game">
+    <span class="code-box">Code <strong id="codeText">—</strong></span>
+    <button type="button" id="btnCopyLink" class="gm-only">Copier le lien</button>
+    <span id="modeBadge" class="mode-badge"></span>
+  </div>
+  <span id="netStatus" class="net-status"></span>
+</header>
+
+<!-- ══════════ Accueil ══════════ -->
+<section id="home" class="home">
+  <div class="card">
+    <h2>Je suis le MJ</h2>
+    <p>Crée la partie : tu obtiens un code à donner aux joueurs. Ta page héberge la partie, garde-la ouverte pendant la séance.</p>
+    <button type="button" id="btnCreate" class="primary">Créer une partie</button>
+    <button type="button" id="btnResume" hidden></button>
+  </div>
+  <div class="card" id="cardJoin">
+    <h2>Je suis joueur</h2>
+    <form id="joinForm" autocomplete="off">
+      <label>Nom du personnage <input id="joinName" maxlength="40" placeholder="Ex. Aldric"></label>
+      <label>Code de la partie <input id="joinCode" maxlength="8" placeholder="Ex. K7XQ2" class="code-input"></label>
+      <button type="submit" id="btnJoin" class="primary">Rejoindre</button>
+    </form>
+  </div>
+  <p id="homeError" class="error" role="alert"></p>
+  <p class="home-foot"><a href="../">Créer ou modifier une fiche de personnage</a></p>
+</section>
+
+<!-- ══════════ Table ══════════ -->
+<main id="table" class="table" hidden>
+  <div class="board-wrap">
+    <div id="board" class="board"></div>
+    <div class="board-tools">
+      <button type="button" id="zoomIn" title="Zoomer">＋</button>
+      <button type="button" id="zoomOut" title="Dézoomer">－</button>
+      <button type="button" id="zoomFit" title="Voir toute la carte">⤢</button>
+      <button type="button" id="focusMine" class="player-only" title="Centrer sur mon pion">◎</button>
+    </div>
+  </div>
+
+  <aside class="side">
+    <nav class="tabs">
+      <button type="button" class="tab on" data-pane="paneGame">Partie</button>
+      <button type="button" class="tab" data-pane="paneSheet">Fiche</button>
+      <button type="button" class="tab" data-pane="paneDice">Dés</button>
+    </nav>
+
+    <section id="paneGame" class="pane">
+      <!-- Joueur : mon pion -->
+      <div class="block player-only">
+        <h3>Mon pion</h3>
+        <div class="row">
+          <input id="myName" maxlength="40" aria-label="Nom du pion">
+          <input id="myColor" type="color" aria-label="Couleur du pion">
+        </div>
+        <p class="hint">Fais glisser ton pion sur le plateau. Glisse le fond pour te déplacer, molette pour zoomer.</p>
+      </div>
+
+      <!-- MJ : mode -->
+      <div class="block gm-only">
+        <h3>Mode</h3>
+        <div class="seg">
+          <button type="button" data-set-mode="visite">🧭 Visite</button>
+          <button type="button" data-set-mode="combat">⚔ Combat</button>
+        </div>
+      </div>
+
+      <div class="block">
+        <h3>Joueurs</h3>
+        <ul id="playerList" class="list"></ul>
+      </div>
+
+      <!-- MJ : carte et grille -->
+      <div class="block gm-only">
+        <h3>Carte et grille</h3>
+        <label class="file-btn">Importer une image de carte<input type="file" id="mapFile" accept="image/*" hidden></label>
+        <button type="button" id="btnCalib">Régler la grille avec une porte</button>
+        <div id="calibBox" class="calib-box" hidden>
+          <p id="calibHint" class="hint"></p>
+          <form id="calibForm" class="row" hidden>
+            <input id="calibMeters" value="1" inputmode="decimal" aria-label="Largeur en mètres"> <span>m</span>
+            <button type="submit" class="primary mini">Valider</button>
+          </form>
+          <button type="button" id="calibCancel" class="mini">Annuler</button>
+        </div>
+        <label>Taille d'une case (1 m), en pixels de la carte
+          <div class="row">
+            <input id="gridSizeRange" type="range" min="8" max="300" step="0.5">
+            <input id="gridSize" type="number" min="8" max="400" step="0.5" class="num">
+          </div>
+        </label>
+        <label>Décalage horizontal <input id="gridOx" type="range" min="0" max="50" step="1"></label>
+        <label>Décalage vertical <input id="gridOy" type="range" min="0" max="50" step="1"></label>
+        <div class="row">
+          <label class="inline"><input id="gridShow" type="checkbox"> Grille visible</label>
+          <input id="gridColor" type="color" aria-label="Couleur de la grille">
+          <input id="gridOpacity" type="range" min="0.05" max="1" step="0.05" aria-label="Opacité de la grille">
+        </div>
+        <p id="gridInfo" class="hint"></p>
+      </div>
+
+      <!-- MJ : pions -->
+      <div class="block gm-only">
+        <h3>Pions</h3>
+        <form id="npcForm" class="row">
+          <input id="npcName" maxlength="40" placeholder="Nom du PNJ">
+          <input id="npcColor" type="color" value="#5a5a5a" aria-label="Couleur">
+          <button type="submit" class="mini">Ajouter</button>
+        </form>
+        <ul id="tokenList" class="list"></ul>
+      </div>
+
+      <div class="block">
+        <h3>Journal</h3>
+        <ul id="logList" class="log"></ul>
+      </div>
+    </section>
+
+    <section id="paneSheet" class="pane" hidden>
+      <div class="block">
+        <h3>Fiche de personnage</h3>
+        <p class="hint">Prochaine étape : charger ta fiche Glorée ici pour suivre PV, santé mentale et blessures pendant la partie.</p>
+        <p><a href="../" target="_blank" rel="noopener">Ouvrir le créateur de fiche</a></p>
+      </div>
+    </section>
+
+    <section id="paneDice" class="pane" hidden>
+      <div class="block">
+        <h3>Jets de dés</h3>
+        <p class="hint">Prochaine étape : choisir une compétence ou une stat, le site lance le dé et affiche le résultat à toute la table. Le MJ juge la réussite.</p>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<script src="vendor/peerjs.min.js"></script>
+<script src="js/net.js"></script>
+<script src="js/game.js"></script>
+<script src="js/store.js"></script>
+<script src="js/board.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

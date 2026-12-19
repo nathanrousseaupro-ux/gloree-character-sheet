@@ -1,0 +1,432 @@
+/* ═══════════════════════════════════════════════════════
+   Application : accueil, rôle MJ (hôte) ou joueur, panneau.
+   ═══════════════════════════════════════════════════════ */
+
+const $ = id => document.getElementById(id);
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const MAP_MAX_SIDE = 3000;      // l'image est réduite au-delà, pour l'envoi aux joueurs
+const HEARTBEAT_EVERY = 4000, HEARTBEAT_TIMEOUT = 15000;
+
+const app = {
+  role: null,          // 'gm' | 'player'
+  state: null,
+  mapData: null,       // { id, data } — data = image en data URL
+  player: null,        // côté joueur : { id, name }
+  conn: null,          // côté joueur : connexion au MJ
+  host: null,          // côté MJ : poste d'hôte
+  conns: new Map(),    // côté MJ : playerId -> connexion
+  board: null,
+  joinedOnce: false,
+};
+
+function genCode() {
+  let c = '';
+  const buf = new Uint32Array(5);
+  crypto.getRandomValues(buf);
+  buf.forEach(v => { c += CODE_ALPHABET[v % CODE_ALPHABET.length]; });
+  return c;
+}
+function normCode(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); }
+function myPlayerId() { return app.role === 'player' && app.player ? app.player.id : null; }
+function isGM() { return app.role === 'gm'; }
+function myToken() { const id = myPlayerId(); return app.state && id ? app.state.tokens.find(t => t.owner === id) : null; }
+
+function setStatus(text, kind) {
+  const n = $('netStatus');
+  n.textContent = text;
+  n.dataset.kind = kind || '';
+}
+function homeError(text) { $('homeError').textContent = text || ''; }
+
+/* ══════════ MJ : héberger la partie ══════════ */
+
+async function startHost(resume) {
+  homeError('');
+  let state = resume ? Store.loadHost() : null;
+  if (!state) state = newGameState(genCode());
+  Object.values(state.players).forEach(p => { p.online = false; });
+  app.role = 'gm';
+  app.state = state;
+  if (state.map) {
+    const m = await Store.loadMap().catch(() => null);
+    app.mapData = m && m.id === state.map.id ? m : null;
+    if (!app.mapData) state.map = null;
+  }
+  enterTable();
+  openHost(resume);
+}
+
+function openHost(resume) {
+  setStatus('Ouverture de la partie…', 'wait');
+  app.host = Net.host(app.state.code, () => {
+    setStatus('Partie ouverte', 'ok');
+    Store.saveHost(app.state);
+  }, err => {
+    if (err && err.type === 'unavailable-id') {
+      if (resume) {
+        setStatus('Ce code est déjà ouvert ailleurs (un autre onglet ?)', 'err');
+        return;
+      }
+      app.host.close();
+      app.state.code = genCode();
+      renderAll();
+      openHost(false);
+      return;
+    }
+    setStatus('Problème réseau : ' + (err && err.type || err), 'err');
+  });
+  app.host.onConnection(conn => {
+    let pid = null;
+    conn.lastSeen = Date.now();
+    conn.drop = () => {
+      if (pid && app.conns.get(pid) === conn) {
+        app.conns.delete(pid);
+        playerLeft(app.state, pid);
+        commit();
+      }
+    };
+    conn.onData(msg => {
+      conn.lastSeen = Date.now();
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.t === 'hello' && typeof msg.playerId === 'string' && !pid) {
+        pid = msg.playerId.slice(0, 40);
+        const old = app.conns.get(pid);
+        if (old && old !== conn) old.close();
+        app.conns.set(pid, conn);
+        playerJoined(app.state, pid, msg.name);
+        conn.send({ t: 'welcome', playerId: pid });
+        if (app.mapData) conn.send({ t: 'map', id: app.mapData.id, data: app.mapData.data });
+        commit();
+      } else if (msg.t === 'action' && pid) {
+        if (applyAction(app.state, { playerId: pid, isGM: false }, msg.name, msg.payload)) commit();
+        else conn.send({ t: 'state', state: app.state }); // refus : on renvoie l'état juste
+      }
+    });
+    conn.onClose(() => conn.drop());
+  });
+  // Battement de cœur : un joueur silencieux depuis 15 s est considéré parti.
+  clearInterval(app.heartbeat);
+  app.heartbeat = setInterval(() => {
+    app.conns.forEach(c => {
+      if (Date.now() - c.lastSeen > HEARTBEAT_TIMEOUT) { c.close(); c.drop(); }
+      else c.send({ t: 'ping' });
+    });
+  }, HEARTBEAT_EVERY);
+}
+
+function broadcast(msg) { app.conns.forEach(c => c.send(msg)); }
+
+function commit() {
+  Store.saveHost(app.state);
+  broadcast({ t: 'state', state: app.state });
+  renderAll();
+}
+
+function gmAction(name, payload) {
+  if (applyAction(app.state, { playerId: null, isGM: true }, name, payload)) commit();
+}
+
+/* Import d'une carte : réduite si besoin puis envoyée à tout le monde. */
+function importMap(file) {
+  if (!file || !/^image\//.test(file.type)) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, MAP_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      const data = cv.toDataURL('image/jpeg', 0.85);
+      const id = uid('m');
+      app.mapData = { id, data };
+      app.state.map = { id, w, h };
+      app.state.grid.ox = 0; app.state.grid.oy = 0;
+      const cols = gridCols(app.state) - 1, rows = gridRows(app.state) - 1;
+      app.state.tokens.forEach(t => { t.x = Math.min(t.x, cols); t.y = Math.min(t.y, rows); });
+      addLog(app.state, 'info', 'Nouvelle carte importée.');
+      Store.saveMap(app.mapData).catch(e => console.warn('Carte non sauvegardée', e));
+      app.board.setMap(data);
+      broadcast({ t: 'map', id, data });
+      commit();
+      app.board.fit();
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ══════════ Joueur : rejoindre ══════════ */
+
+function startJoin() {
+  const code = normCode($('joinCode').value);
+  const name = cleanText($('joinName').value, 40);
+  if (!name) { homeError('Indique le nom de ton personnage.'); return; }
+  if (!code) { homeError('Indique le code donné par le MJ.'); return; }
+  homeError('');
+  app.player = Store.loadPlayer();
+  app.player.name = name;
+  Store.savePlayer(app.player);
+  app.role = 'player';
+  app.code = code;
+  $('btnJoin').disabled = true;
+  $('btnJoin').textContent = 'Connexion…';
+  connectToHost();
+}
+
+function connectToHost() {
+  setStatus('Connexion au MJ…', 'wait');
+  Net.join(app.code).then(conn => {
+    app.conn = conn;
+    let lastSeen = Date.now();
+    const lost = () => {
+      if (app.conn !== conn) return;
+      app.conn = null;
+      clearInterval(watch);
+      conn.close();
+      setStatus('Connexion perdue, nouvelle tentative…', 'err');
+      setTimeout(connectToHost, 3000);
+    };
+    const watch = setInterval(() => { if (Date.now() - lastSeen > HEARTBEAT_TIMEOUT) lost(); }, HEARTBEAT_EVERY);
+    conn.onData(msg => {
+      lastSeen = Date.now();
+      if (msg && msg.t === 'ping') { conn.send({ t: 'pong' }); return; }
+      onHostMessage(msg);
+    });
+    conn.onClose(lost);
+    conn.send({ t: 'hello', playerId: app.player.id, name: app.player.name });
+  }).catch(() => {
+    if (!app.joinedOnce) {
+      $('btnJoin').disabled = false;
+      $('btnJoin').textContent = 'Rejoindre';
+      setStatus('', '');
+      homeError('Partie introuvable. Vérifie le code, et que le MJ a bien la page de la partie ouverte.');
+      return;
+    }
+    setStatus('MJ injoignable, nouvelle tentative…', 'err');
+    setTimeout(connectToHost, 3000);
+  });
+}
+
+function onHostMessage(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  if (msg.t === 'welcome') {
+    setStatus('Connecté', 'ok');
+    if (!app.joinedOnce) {
+      app.joinedOnce = true;
+      history.replaceState(null, '', linkFor(app.code));
+    }
+  } else if (msg.t === 'state' && msg.state) {
+    const first = !app.state;
+    app.state = msg.state;
+    if (first) enterTable();
+    if (app.mapData && (!app.state.map || app.state.map.id !== app.mapData.id)) { app.mapData = null; app.board.setMap(null); }
+    renderAll();
+  } else if (msg.t === 'map' && typeof msg.data === 'string' && /^data:image\//.test(msg.data)) {
+    app.mapData = { id: msg.id, data: msg.data };
+    if (app.board) { app.board.setMap(msg.data); setTimeout(() => app.board.fit(), 50); }
+  }
+}
+
+function playerAction(name, payload) {
+  // Affichage immédiat, le MJ confirme ou corrige.
+  if (applyAction(app.state, { playerId: app.player.id, isGM: false }, name, payload)) renderAll();
+  if (app.conn) app.conn.send({ t: 'action', name, payload });
+}
+
+function act(name, payload) { return isGM() ? gmAction(name, payload) : playerAction(name, payload); }
+
+/* ══════════ Table ══════════ */
+
+function linkFor(code) {
+  const params = new URLSearchParams(location.search);
+  const keep = ['local', 'peer'].filter(k => params.has(k)).map(k => '&' + k + '=' + encodeURIComponent(params.get(k))).join('');
+  return location.origin + location.pathname + '?code=' + encodeURIComponent(code) + keep;
+}
+
+function enterTable() {
+  $('home').hidden = true;
+  $('table').hidden = false;
+  document.body.classList.toggle('is-gm', isGM());
+  document.body.classList.toggle('is-player', !isGM());
+  app.board = new Board($('board'), {
+    myPlayerId,
+    canMove: t => isGM() || (t.owner && t.owner === myPlayerId()),
+    onMove: (id, x, y) => act('moveToken', { id, x, y }),
+  });
+  if (app.mapData) app.board.setMap(app.mapData.data);
+  else app.board.setMap(null);
+  renderAll();
+}
+
+function renderAll() {
+  const s = app.state;
+  if (!s || $('table').hidden) return;
+  app.board.render(s);
+
+  $('codeText').textContent = isGM() ? s.code : (app.code || s.code);
+  $('modeBadge').textContent = s.mode === 'combat' ? '⚔ Combat' : '🧭 Visite';
+  $('modeBadge').dataset.mode = s.mode;
+  document.querySelectorAll('[data-set-mode]').forEach(b => b.classList.toggle('on', b.dataset.setMode === s.mode));
+
+  // Joueurs
+  const players = Object.entries(s.players);
+  $('playerList').innerHTML = players.length ? '' : '<li class="muted">Personne pour l\'instant. Donne le code ou le lien aux joueurs.</li>';
+  players.forEach(([id, p]) => {
+    const li = el('li', p.online ? 'online' : 'offline');
+    li.innerHTML = '<span class="dot"></span><span class="pname"></span>';
+    li.querySelector('.dot').style.background = p.color;
+    li.querySelector('.pname').textContent = p.name + (id === myPlayerId() ? ' (toi)' : '') + (p.online ? '' : ' · absent');
+    $('playerList').append(li);
+  });
+
+  // Grille (MJ) : on ne touche pas au champ en cours de saisie
+  const g = s.grid;
+  setField('gridSize', Math.round(g.size * 10) / 10);
+  setField('gridSizeRange', g.size);
+  setField('gridOx', Math.round(g.ox));
+  setField('gridOy', Math.round(g.oy));
+  $('gridOx').max = $('gridOy').max = Math.ceil(g.size);
+  setField('gridOpacity', g.opacity);
+  setField('gridColor', g.color);
+  $('gridShow').checked = g.show;
+  $('gridInfo').textContent = `${gridCols(s)} × ${gridRows(s)} cases, soit environ ${gridCols(s)} m × ${gridRows(s)} m` + (s.map ? '' : ' (surface vide, importe une carte)');
+
+  // Pions (MJ)
+  $('tokenList').innerHTML = '';
+  s.tokens.forEach(t => {
+    const li = el('li');
+    li.innerHTML = '<span class="dot"></span><span class="pname"></span><button type="button" class="mini" data-focus>Voir</button><button type="button" class="mini danger" data-del>✕</button>';
+    li.querySelector('.dot').style.background = t.color;
+    li.querySelector('.pname').textContent = t.name + (t.owner ? '' : ' · PNJ');
+    li.querySelector('[data-focus]').onclick = () => app.board.focusToken(t.id);
+    li.querySelector('[data-del]').onclick = () => gmAction('removeToken', { id: t.id });
+    $('tokenList').append(li);
+  });
+
+  // Mon pion (joueur)
+  const mine = myToken();
+  if (mine) { setField('myName', mine.name); setField('myColor', mine.color); }
+
+  // Journal
+  const log = $('logList');
+  log.innerHTML = '';
+  s.log.slice(-60).reverse().forEach(e => {
+    const li = el('li', 'log-' + e.kind);
+    const time = new Date(e.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    li.innerHTML = '<time></time><span></span>';
+    li.querySelector('time').textContent = time;
+    li.querySelector('span').textContent = e.text;
+    log.append(li);
+  });
+}
+
+function setField(id, v) { const n = $(id); if (n && document.activeElement !== n) n.value = v; }
+
+/* ══════════ Branchements ══════════ */
+
+function bind() {
+  const params = new URLSearchParams(location.search);
+  const saved = Store.loadHost();
+  if (saved && saved.code) {
+    $('btnResume').hidden = false;
+    $('btnResume').textContent = `Reprendre la partie ${saved.code}`;
+  }
+  const p = Store.loadPlayer();
+  if (p.name) $('joinName').value = p.name;
+  if (params.get('code')) {
+    $('joinCode').value = normCode(params.get('code'));
+    $('cardJoin').classList.add('highlight');
+    (p.name ? $('btnJoin') : $('joinName')).focus();
+  }
+
+  $('btnCreate').onclick = () => {
+    if (saved && saved.code) Store.clearHost();
+    startHost(false);
+  };
+  $('btnResume').onclick = () => startHost(true);
+  $('btnJoin').onclick = startJoin;
+  $('joinForm').onsubmit = e => { e.preventDefault(); startJoin(); };
+  $('joinCode').oninput = e => { e.target.value = normCode(e.target.value); };
+
+  $('btnCopyLink').onclick = () => {
+    const link = linkFor(app.state.code);
+    navigator.clipboard.writeText(link).then(() => flash($('btnCopyLink'), 'Lien copié ✓'), () => flash($('btnCopyLink'), link));
+  };
+
+  $('zoomIn').onclick = () => app.board.zoomCenter(1.25);
+  $('zoomOut').onclick = () => app.board.zoomCenter(0.8);
+  $('zoomFit').onclick = () => app.board.fit();
+  $('focusMine').onclick = () => { const t = myToken(); if (t) app.board.focusToken(t.id); };
+
+  // Onglets du panneau
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === tab));
+      document.querySelectorAll('.pane').forEach(p => { p.hidden = p.id !== tab.dataset.pane; });
+    };
+  });
+
+  // MJ : carte et grille
+  $('mapFile').onchange = e => { importMap(e.target.files[0]); e.target.value = ''; };
+  $('gridSize').onchange = e => gmAction('setGrid', { size: e.target.value });
+  $('gridSizeRange').oninput = e => gmAction('setGrid', { size: e.target.value });
+  $('gridOx').oninput = e => gmAction('setGrid', { ox: e.target.value });
+  $('gridOy').oninput = e => gmAction('setGrid', { oy: e.target.value });
+  $('gridShow').onchange = e => gmAction('setGrid', { show: e.target.checked });
+  $('gridOpacity').oninput = e => gmAction('setGrid', { opacity: e.target.value });
+  $('gridColor').oninput = e => gmAction('setGrid', { color: e.target.value });
+
+  $('btnCalib').onclick = () => {
+    $('calibBox').hidden = false;
+    $('calibForm').hidden = true;
+    $('calibHint').textContent = 'Clique sur un bord de l\'encadrement d\'une porte, puis sur l\'autre bord.';
+    app.board.startCalibration((a, b) => {
+      app.calibPts = [a, b];
+      $('calibHint').textContent = `Écart mesuré : ${Math.round(Math.hypot(b.x - a.x, b.y - a.y))} px. Quelle largeur en mètres ?`;
+      $('calibForm').hidden = false;
+      $('calibMeters').focus();
+    });
+  };
+  $('calibCancel').onclick = endCalib;
+  $('calibForm').onsubmit = e => {
+    e.preventDefault();
+    const [a, b] = app.calibPts || [];
+    const m = parseFloat(String($('calibMeters').value).replace(',', '.'));
+    if (!a || !(m > 0)) return;
+    const size = Math.hypot(b.x - a.x, b.y - a.y) / m;
+    gmAction('setGrid', { size, ox: Math.min(a.x, b.x), oy: Math.min(a.y, b.y) });
+    endCalib();
+  };
+
+  // MJ : pions et mode
+  $('npcForm').onsubmit = e => {
+    e.preventDefault();
+    gmAction('addToken', { name: $('npcName').value, color: $('npcColor').value });
+    $('npcName').value = '';
+  };
+  document.querySelectorAll('[data-set-mode]').forEach(b => { b.onclick = () => gmAction('setMode', { mode: b.dataset.setMode }); });
+
+  // Joueur : mon pion
+  $('myName').onchange = e => { const t = myToken(); if (t) act('renameToken', { id: t.id, name: e.target.value }); };
+  $('myColor').onchange = e => { const t = myToken(); if (t) act('colorToken', { id: t.id, color: e.target.value }); };
+
+  window.addEventListener('resize', () => { if (app.board) app.board.applyView(); });
+  window.addEventListener('beforeunload', () => { if (app.conn) app.conn.close(); });
+}
+
+function endCalib() {
+  app.calibPts = null;
+  $('calibBox').hidden = true;
+  app.board.cancelCalibration();
+}
+
+function flash(btn, text) {
+  const old = btn.dataset.label || btn.textContent;
+  btn.dataset.label = old;
+  btn.textContent = text;
+  setTimeout(() => { btn.textContent = old; }, 1800);
+}
+
+bind();
