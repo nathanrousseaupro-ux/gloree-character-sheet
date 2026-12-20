@@ -98,6 +98,13 @@ function openHost(resume) {
         conn.send({ t: 'welcome', playerId: pid });
         if (app.mapData) conn.send({ t: 'map', id: app.mapData.id, data: app.mapData.data });
         commit();
+      } else if (msg.t === 'signal' && pid) {
+        // Ping : éphémère, jamais enregistré. Un par demi-seconde et par joueur.
+        const now = Date.now();
+        if (now - (conn.lastSignal || 0) < 500) return;
+        conn.lastSignal = now;
+        const tok = app.state.tokens.find(t => t.owner === pid);
+        sendSignal(msg.x, msg.y, tok ? tok.color : '#e8c97a', app.state.players[pid] ? app.state.players[pid].name : '');
       } else if (msg.t === 'action' && pid) {
         if (applyAction(app.state, { playerId: pid, isGM: false }, msg.name, msg.payload)) commit();
         else conn.send({ t: 'state', state: app.state }); // refus : on renvoie l'état juste
@@ -121,6 +128,20 @@ function commit() {
   Store.saveHost(app.state);
   broadcast({ t: 'state', state: app.state });
   renderAll();
+}
+
+/* Côté MJ : affiche le ping et le diffuse à tous. */
+function sendSignal(x, y, color, name) {
+  x = Number(x); y = Number(y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  const msg = { t: 'signal', x, y, color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#e8c97a', name: cleanText(name, 40) };
+  app.board.showSignal(msg.x, msg.y, msg.color, msg.name);
+  broadcast(msg);
+}
+
+function ping(x, y) {
+  if (isGM()) sendSignal(x, y, '#ffffff', 'MJ');
+  else if (app.conn) app.conn.send({ t: 'signal', x, y });
 }
 
 function gmAction(name, payload) {
@@ -224,6 +245,8 @@ function onHostMessage(msg) {
     if (first) enterTable();
     if (app.mapData && (!app.state.map || app.state.map.id !== app.mapData.id)) { app.mapData = null; app.board.setMap(null); }
     renderAll();
+  } else if (msg.t === 'signal') {
+    if (app.board) app.board.showSignal(msg.x, msg.y, msg.color, msg.name);
   } else if (msg.t === 'map' && typeof msg.data === 'string' && /^data:image\//.test(msg.data)) {
     app.mapData = { id: msg.id, data: msg.data };
     if (app.board) { app.board.setMap(msg.data); setTimeout(() => app.board.fit(), 50); }
@@ -264,6 +287,7 @@ function enterTable() {
       act('setMark', { key, layer, color: mine && cur.color.toLowerCase() === color.toLowerCase() ? '' : color });
     },
     arrowColor: () => $('markColor').value,
+    onPing: ping,
     onArrow: (from, to) => act('addArrow', { from, to, color: $('markColor').value }),
     onArrowClick: cell => {
       const a = app.state.plan.arrows.slice().reverse().find(a => (isGM() || a.by === myPlayerId()) &&
@@ -483,6 +507,7 @@ const TOOL_HINTS = {
   mark: 'Clic sur une case : marqueur de couleur. Clic près d\'une ligne : trait sur la ligne. Re-clic : retire.',
   block: 'Clic ou glisser : grise ou rouvre les cases. Les joueurs ne peuvent pas entrer sur une case grise.',
   arrow: 'Glisse d\'une case à une autre pour tracer une flèche sur le calque. Clic sur une case : retire ta flèche qui y passe.',
+  ping: 'Clic sur la carte : un signal apparaît chez tout le monde. Astuce : un double-clic fait aussi un ping avec n\'importe quel outil.',
   objective: 'Clic sur une case : pose l\'objectif choisi dans le panneau. Clic sur un objectif : le retire.',
 };
 

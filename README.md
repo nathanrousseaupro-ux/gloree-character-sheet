@@ -177,6 +177,7 @@ Plateau partagé en temps réel entre le MJ et les joueurs : https://nathanrouss
 - **Cases grises** (MJ) : outil « ▦ Cases grises », clic ou glisser pour griser ou rouvrir. Les joueurs ne peuvent pas y entrer. « Tout griser » puis rouvrir les cases jouables permet de définir la zone jouable dès le début.
 - **Mode planification** (📐) : le calque s'affiche pour tous. Marqueurs et flèches (outil « ➜ Flèche », glisser d'une case à une autre) y sont posés sans toucher au plateau. Hors planification, la case « Calque » permet de le revoir. Le MJ peut effacer le calque.
 - **Objectifs** (MJ) : outil « ◆ Objectif », icônes colorées (trésor, carte, porte, bateau, sortie, clé, personne, danger, lieu) avec un intitulé. La liste est visible de tous, le MJ coche les objectifs atteints.
+- **Ping** (tout le monde) : outil « 📍 Ping » ou double-clic sur la carte, un signal animé à la couleur du joueur apparaît chez tous pendant 3 secondes. Rien n'est enregistré.
 - **MJ** : pions de PNJ, bascule mode visite / combat / planification, journal partagé.
 
 ### Technique

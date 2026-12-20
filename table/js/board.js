@@ -32,6 +32,11 @@ class Board {
     this.showPlan = false;      // calque visible hors du mode planification
     root.append(this.world);
 
+    root.addEventListener('dblclick', e => {
+      if (this.tool === 'ping' || !this.state) return;
+      const p = this.toWorld(e.clientX, e.clientY);
+      this.opts.onPing(p.x, p.y);
+    });
     root.addEventListener('wheel', e => this.onWheel(e), { passive: false });
     root.addEventListener('pointerdown', e => this.onDown(e));
     window.addEventListener('pointermove', e => this.onMoveEvt(e));
@@ -106,6 +111,21 @@ class Board {
     this.svg.querySelector('.plan').innerHTML = html;
 
     this.renderObjectives();
+  }
+
+  /* Ping : onde animée de quelques secondes, à la taille d'environ 2 cases. */
+  showSignal(x, y, color, name) {
+    if (!this.state) return;
+    const d = Math.max(this.state.grid.size * 2, 110 / this.view.z); // toujours bien visible, même dézoomé
+    const n = el('div', 'signal');
+    n.style.left = x + 'px'; n.style.top = y + 'px';
+    n.style.width = n.style.height = d + 'px';
+    n.style.setProperty('--sig', color);
+    n.style.fontSize = Math.max(15 / this.view.z, this.state.grid.size * 0.35) + 'px';
+    n.innerHTML = '<i></i><i></i><b></b><span></span>';
+    n.querySelector('span').textContent = name || '';
+    this.world.append(n);
+    setTimeout(() => n.remove(), 3200);
   }
 
   planVisible() { return !!this.state && (this.state.mode === 'plan' || this.showPlan); }
@@ -330,6 +350,10 @@ class Board {
       if (this.tool === 'mark' && !d.moved && this.state) {
         const k = this.targetAt(e.clientX, e.clientY, true);
         if (k) this.opts.onMark(k);
+      }
+      if (this.tool === 'ping' && !d.moved) {
+        const p = this.toWorld(e.clientX, e.clientY);
+        this.opts.onPing(p.x, p.y);
       }
       if (this.tool === 'objective' && !d.moved && this.state) {
         const c = this.cellAt(e.clientX, e.clientY);
