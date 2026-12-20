@@ -175,7 +175,9 @@ Plateau partagé en temps réel entre le MJ et les joueurs : https://nathanrouss
 - **Carte** : le MJ importe une image (réduite à 3000 px de côté au plus). La grille se règle à la main ou avec « Régler la grille avec une porte » : on clique les deux bords d'un encadrement de porte, on indique sa largeur (1 m par défaut), et une case vaut 1 m.
 - **Marqueurs** (tout le monde) : outil « ● Marquer », un clic sur une case pose un marqueur de couleur, un clic près d'une ligne trace un trait sur la ligne. Re-cliquer retire.
 - **Cases grises** (MJ) : outil « ▦ Cases grises », clic ou glisser pour griser ou rouvrir. Les joueurs ne peuvent pas y entrer. « Tout griser » puis rouvrir les cases jouables permet de définir la zone jouable dès le début.
-- **MJ** : pions de PNJ, bascule mode visite / mode combat, journal partagé.
+- **Mode planification** (📐) : le calque s'affiche pour tous. Marqueurs et flèches (outil « ➜ Flèche », glisser d'une case à une autre) y sont posés sans toucher au plateau. Hors planification, la case « Calque » permet de le revoir. Le MJ peut effacer le calque.
+- **Objectifs** (MJ) : outil « ◆ Objectif », icônes colorées (trésor, carte, porte, bateau, sortie, clé, personne, danger, lieu) avec un intitulé. La liste est visible de tous, le MJ coche les objectifs atteints.
+- **MJ** : pions de PNJ, bascule mode visite / combat / planification, journal partagé.
 
 ### Technique
 - Aucun serveur à soi : connexion directe entre navigateurs avec [PeerJS](https://peerjs.com/) (copie locale dans `table/vendor/`). Le serveur public de PeerJS sert seulement à mettre les navigateurs en relation.

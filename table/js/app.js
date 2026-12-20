@@ -45,8 +45,7 @@ async function startHost(resume) {
   let state = resume ? Store.loadHost() : null;
   if (!state) state = newGameState(genCode());
   Object.values(state.players).forEach(p => { p.online = false; });
-  state.blocked = state.blocked || [];
-  state.marks = state.marks || {};
+  upgradeState(state);
   app.role = 'gm';
   app.state = state;
   if (state.map) {
@@ -221,7 +220,7 @@ function onHostMessage(msg) {
     }
   } else if (msg.t === 'state' && msg.state) {
     const first = !app.state;
-    app.state = msg.state;
+    app.state = upgradeState(msg.state);
     if (first) enterTable();
     if (app.mapData && (!app.state.map || app.state.map.id !== app.mapData.id)) { app.mapData = null; app.board.setMap(null); }
     renderAll();
@@ -258,10 +257,23 @@ function enterTable() {
     onMove: (id, x, y) => act('moveToken', { id, x, y }),
     onPaint: (cells, blocked) => gmAction('setBlocked', { cells, blocked }),
     onMark: key => {
-      const cur = (app.state.marks || {})[key];
+      const layer = app.state.mode === 'plan' ? 'plan' : 'table';
+      const cur = (layer === 'plan' ? app.state.plan.marks : app.state.marks)[key];
       const color = $('markColor').value;
       const mine = cur && (isGM() || cur.by === myPlayerId());
-      act('setMark', { key, color: mine && cur.color.toLowerCase() === color.toLowerCase() ? '' : color });
+      act('setMark', { key, layer, color: mine && cur.color.toLowerCase() === color.toLowerCase() ? '' : color });
+    },
+    arrowColor: () => $('markColor').value,
+    onArrow: (from, to) => act('addArrow', { from, to, color: $('markColor').value }),
+    onArrowClick: cell => {
+      const a = app.state.plan.arrows.slice().reverse().find(a => (isGM() || a.by === myPlayerId()) &&
+        ((a.from[0] === cell[0] && a.from[1] === cell[1]) || (a.to[0] === cell[0] && a.to[1] === cell[1])));
+      if (a) act('removeArrow', { id: a.id });
+    },
+    onObjectiveCell: (x, y) => {
+      const o = app.state.objectives.find(o => o.x === x && o.y === y);
+      if (o) gmAction('removeObjective', { id: o.id });
+      else gmAction('addObjective', { type: $('objType').value, color: $('objColor').value, label: $('objLabel').value, x, y });
     },
   });
   if (!isGM()) { const t = myToken(); if (t) $('markColor').value = t.color; }
@@ -276,7 +288,9 @@ function renderAll() {
   app.board.render(s);
 
   $('codeText').textContent = isGM() ? s.code : (app.code || s.code);
-  $('modeBadge').textContent = s.mode === 'combat' ? '⚔ Combat' : '🧭 Visite';
+  $('modeBadge').textContent = MODES[s.mode] || s.mode;
+  $('planToggle').checked = app.board.planVisible();
+  $('planToggle').disabled = s.mode === 'plan';
   $('modeBadge').dataset.mode = s.mode;
   document.querySelectorAll('[data-set-mode]').forEach(b => b.classList.toggle('on', b.dataset.setMode === s.mode));
 
@@ -313,6 +327,28 @@ function renderAll() {
     li.querySelector('[data-focus]').onclick = () => app.board.focusToken(t.id);
     li.querySelector('[data-del]').onclick = () => gmAction('removeToken', { id: t.id });
     $('tokenList').append(li);
+  });
+
+  // Objectifs
+  $('objList').innerHTML = s.objectives.length ? '' : '<li class="muted">Aucun objectif pour l\'instant.</li>';
+  s.objectives.forEach(o => {
+    const t = OBJECTIVE_TYPES[o.type] || { icon: '?' };
+    const li = el('li', o.done ? 'done' : '');
+    li.innerHTML = '<span class="obj-icon"></span><span class="pname"></span>' +
+      (isGM() ? '<label class="inline"><input type="checkbox" data-done> atteint</label><button type="button" class="mini" data-focus>Voir</button><button type="button" class="mini danger" data-del>✕</button>'
+              : '<span class="obj-state"></span><button type="button" class="mini" data-focus>Voir</button>');
+    li.querySelector('.obj-icon').textContent = t.icon;
+    li.querySelector('.obj-icon').style.borderColor = o.color;
+    li.querySelector('.pname').textContent = o.label;
+    li.querySelector('[data-focus]').onclick = () => app.board.focusCell(o.x, o.y);
+    if (isGM()) {
+      li.querySelector('[data-done]').checked = o.done;
+      li.querySelector('[data-done]').onchange = e => gmAction('setObjectiveDone', { id: o.id, done: e.target.checked });
+      li.querySelector('[data-del]').onclick = () => gmAction('removeObjective', { id: o.id });
+    } else {
+      li.querySelector('.obj-state').textContent = o.done ? '✓ atteint' : '';
+    }
+    $('objList').append(li);
   });
 
   // Mon pion (joueur)
@@ -415,12 +451,16 @@ function bind() {
     b.onclick = () => {
       document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
       app.board.setTool(b.dataset.tool);
+      if (b.dataset.tool === 'arrow' && !app.board.planVisible()) { app.board.showPlan = true; renderAll(); }
       $('toolHint').textContent = TOOL_HINTS[b.dataset.tool] || '';
     };
   });
   $('btnBlockAll').onclick = () => gmAction('setBlocked', { all: 'block' });
   $('btnOpenAll').onclick = () => gmAction('setBlocked', { all: 'open' });
-  $('btnClearMarks').onclick = () => gmAction('clearMarks', {});
+  $('btnClearMarks').onclick = () => gmAction('clearMarks', { layer: 'table' });
+  $('btnClearPlan').onclick = () => gmAction('clearMarks', { layer: 'plan' });
+  $('planToggle').onchange = e => { app.board.showPlan = e.target.checked; app.board.renderCells(); };
+  $('objType').innerHTML = Object.entries(OBJECTIVE_TYPES).map(([k, t]) => `<option value="${k}">${t.icon} ${t.label}</option>`).join('');
 
   // MJ : pions et mode
   $('npcForm').onsubmit = e => {
@@ -442,6 +482,8 @@ const TOOL_HINTS = {
   move: '',
   mark: 'Clic sur une case : marqueur de couleur. Clic près d\'une ligne : trait sur la ligne. Re-clic : retire.',
   block: 'Clic ou glisser : grise ou rouvre les cases. Les joueurs ne peuvent pas entrer sur une case grise.',
+  arrow: 'Glisse d\'une case à une autre pour tracer une flèche sur le calque. Clic sur une case : retire ta flèche qui y passe.',
+  objective: 'Clic sur une case : pose l\'objectif choisi dans le panneau. Clic sur un objectif : le retire.',
 };
 
 function endCalib() {

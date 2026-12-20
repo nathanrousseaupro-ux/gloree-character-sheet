@@ -25,9 +25,11 @@ class Board {
     this.blank = el('div', 'map-blank');
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.classList.add('grid');
-    this.svg.innerHTML = '<defs><pattern id="gridPat" patternUnits="userSpaceOnUse"><path fill="none"/></pattern></defs><g class="blocked"></g><rect class="grid-lines" width="100%" height="100%" fill="url(#gridPat)"/><g class="marks"></g><g class="calib"></g>';
+    this.svg.innerHTML = '<defs><pattern id="gridPat" patternUnits="userSpaceOnUse"><path fill="none"/></pattern></defs><g class="blocked"></g><rect class="grid-lines" width="100%" height="100%" fill="url(#gridPat)"/><g class="marks"></g><g class="plan"></g><g class="calib"></g>';
+    this.objLayer = el('div', 'objectives');
     this.tokensLayer = el('div', 'tokens');
-    this.world.append(this.blank, this.img, this.svg, this.tokensLayer);
+    this.world.append(this.blank, this.img, this.svg, this.objLayer, this.tokensLayer);
+    this.showPlan = false;      // calque visible hors du mode planification
     root.append(this.world);
 
     root.addEventListener('wheel', e => this.onWheel(e), { passive: false });
@@ -89,21 +91,48 @@ class Board {
     });
     this.svg.querySelector('.blocked').innerHTML = html;
 
+    this.svg.querySelector('.marks').innerHTML = marksSvg(s.marks || {}, g);
+
+    // Calque de planification
+    const planOn = this.planVisible();
+    this.root.classList.toggle('plan-on', planOn);
     html = '';
-    Object.entries(s.marks || {}).forEach(([key, m]) => {
-      if (!/^#[0-9a-f]{6}$/i.test(m.color)) return;
-      const kind = key[0];
-      const [x, y] = key.slice(2).split(',').map(Number);
-      const px = g.ox + x * z, py = g.oy + y * z;
-      if (kind === 'c') {
-        const i = z * 0.12;
-        html += `<rect class="mk-cell" x="${px + i}" y="${py + i}" width="${z - 2 * i}" height="${z - 2 * i}" rx="${z * 0.08}" fill="${m.color}" stroke="${m.color}" stroke-width="${z * 0.05}"/>`;
-      } else {
-        const x2 = kind === 'h' ? px + z : px, y2 = kind === 'v' ? py + z : py;
-        html += `<line class="mk-edge" x1="${px}" y1="${py}" x2="${x2}" y2="${y2}" stroke="${m.color}" stroke-width="${z * 0.14}"/>`;
-      }
+    if (planOn) {
+      html += marksSvg(s.plan.marks, g);
+      const arrows = s.plan.arrows.slice();
+      if (this.drag && this.drag.kind === 'arrow' && this.drag.to) arrows.push({ from: this.drag.from, to: this.drag.to, color: this.drag.color });
+      arrows.forEach(a => { if (/^#[0-9a-f]{6}$/i.test(a.color)) html += arrowSvg(a, g); });
+    }
+    this.svg.querySelector('.plan').innerHTML = html;
+
+    this.renderObjectives();
+  }
+
+  planVisible() { return !!this.state && (this.state.mode === 'plan' || this.showPlan); }
+
+  renderObjectives() {
+    const s = this.state, g = s.grid, z = g.size;
+    this.objLayer.innerHTML = '';
+    (s.objectives || []).forEach(o => {
+      const t = OBJECTIVE_TYPES[o.type];
+      if (!t) return;
+      const n = el('div', 'objective' + (o.done ? ' done' : ''));
+      n.dataset.id = o.id;
+      n.style.left = (g.ox + o.x * z) + 'px';
+      n.style.top = (g.oy + o.y * z) + 'px';
+      n.style.width = n.style.height = z + 'px';
+      n.style.fontSize = (z * 0.55) + 'px';
+      n.style.setProperty('--obj', /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#e8c97a');
+      n.textContent = t.icon;
+      n.title = o.label + (o.done ? ' (atteint)' : '');
+      this.objLayer.append(n);
     });
-    this.svg.querySelector('.marks').innerHTML = html;
+  }
+
+  cellAt(clientX, clientY) {
+    const g = this.state.grid, p = this.toWorld(clientX, clientY);
+    const x = Math.floor((p.x - g.ox) / g.size), y = Math.floor((p.y - g.oy) / g.size);
+    return x < 0 || y < 0 ? null : [x, y];
   }
 
   /* Case ou ligne visée : près d'un bord (20 % de la case) = la ligne. */
@@ -204,9 +233,11 @@ class Board {
   /* Centre la vue sur un pion (bouton « Mon pion »). */
   focusToken(id) {
     const t = this.state && this.state.tokens.find(t => t.id === id);
-    if (!t) return;
+    if (t) this.focusCell(t.x, t.y);
+  }
+  focusCell(x, y) {
     const g = this.state.grid, r = this.root.getBoundingClientRect();
-    const wx = g.ox + (t.x + 0.5) * g.size, wy = g.oy + (t.y + 0.5) * g.size;
+    const wx = g.ox + (x + 0.5) * g.size, wy = g.oy + (y + 0.5) * g.size;
     this.view.x = r.width / 2 - wx * this.view.z;
     this.view.y = r.height / 2 - wy * this.view.z;
     this.applyView();
@@ -230,6 +261,13 @@ class Board {
       if (this.calib.pts.length > 2) this.calib.pts = [p];
       this.renderCalib();
       if (this.calib.pts.length === 2) this.calib.cb(this.calib.pts[0], this.calib.pts[1]);
+      return;
+    }
+    if (this.tool === 'arrow' && this.state) {
+      const c = this.cellAt(e.clientX, e.clientY);
+      if (!c) return;
+      this.drag = { kind: 'arrow', from: c, to: null, color: this.opts.arrowColor() };
+      e.preventDefault();
       return;
     }
     if (this.tool === 'block' && this.state) {
@@ -260,6 +298,10 @@ class Board {
     if (this.drag.kind === 'paint') {
       const k = this.targetAt(e.clientX, e.clientY, false);
       if (k && !this.drag.cells.has(k.slice(2))) { this.drag.cells.add(k.slice(2)); this.renderCells(); }
+    } else if (this.drag.kind === 'arrow') {
+      const c = this.cellAt(e.clientX, e.clientY);
+      const to = c && (c[0] !== this.drag.from[0] || c[1] !== this.drag.from[1]) ? c : null;
+      if (String(to) !== String(this.drag.to)) { this.drag.to = to; this.renderCells(); }
     } else if (this.drag.kind === 'pan') {
       if (Math.abs(e.clientX - this.drag.sx) + Math.abs(e.clientY - this.drag.sy) > 6) this.drag.moved = true;
       this.view.x = this.drag.vx + e.clientX - this.drag.sx;
@@ -277,11 +319,21 @@ class Board {
     this.drag = null;
     this.root.classList.remove('panning');
     if (d.kind === 'paint') { this.opts.onPaint([...d.cells], d.value); this.renderCells(); return; }
+    if (d.kind === 'arrow') {
+      if (d.to) this.opts.onArrow(d.from, d.to);
+      else this.opts.onArrowClick(d.from);   // clic simple : retirer une flèche de cette case
+      this.renderCells();
+      return;
+    }
     if (d.kind === 'pan') {
       // Outil marqueur : un clic sans glisser pose ou retire un marqueur.
       if (this.tool === 'mark' && !d.moved && this.state) {
         const k = this.targetAt(e.clientX, e.clientY, true);
         if (k) this.opts.onMark(k);
+      }
+      if (this.tool === 'objective' && !d.moved && this.state) {
+        const c = this.cellAt(e.clientX, e.clientY);
+        if (c) this.opts.onObjectiveCell(c[0], c[1]);
       }
       return;
     }
@@ -294,6 +346,37 @@ class Board {
     this.opts.onMove(d.id, x, y);
     this.renderTokens();
   }
+}
+
+function marksSvg(marks, g) {
+  const z = g.size;
+  let html = '';
+  Object.entries(marks).forEach(([key, m]) => {
+    if (!/^#[0-9a-f]{6}$/i.test(m.color)) return;
+    const kind = key[0];
+    const [x, y] = key.slice(2).split(',').map(Number);
+    const px = g.ox + x * z, py = g.oy + y * z;
+    if (kind === 'c') {
+      const i = z * 0.12;
+      html += `<rect class="mk-cell" x="${px + i}" y="${py + i}" width="${z - 2 * i}" height="${z - 2 * i}" rx="${z * 0.08}" fill="${m.color}" stroke="${m.color}" stroke-width="${z * 0.05}"/>`;
+    } else {
+      const x2 = kind === 'h' ? px + z : px, y2 = kind === 'v' ? py + z : py;
+      html += `<line class="mk-edge" x1="${px}" y1="${py}" x2="${x2}" y2="${y2}" stroke="${m.color}" stroke-width="${z * 0.14}"/>`;
+    }
+  });
+  return html;
+}
+
+/* Flèche d'un centre de case à un autre, pointe dessinée à la main pour garder la couleur. */
+function arrowSvg(a, g) {
+  const z = g.size;
+  const x1 = g.ox + (a.from[0] + 0.5) * z, y1 = g.oy + (a.from[1] + 0.5) * z;
+  const x2 = g.ox + (a.to[0] + 0.5) * z, y2 = g.oy + (a.to[1] + 0.5) * z;
+  const ang = Math.atan2(y2 - y1, x2 - x1), h = z * 0.4, w = z * 0.25;
+  const bx = x2 - Math.cos(ang) * h, by = y2 - Math.sin(ang) * h;
+  const px = -Math.sin(ang) * w, py = Math.cos(ang) * w;
+  return `<g class="arrow"><line x1="${x1}" y1="${y1}" x2="${bx}" y2="${by}" stroke="${a.color}" stroke-width="${z * 0.1}"/>` +
+    `<polygon points="${x2},${y2} ${bx + px},${by + py} ${bx - px},${by - py}" fill="${a.color}"/></g>`;
 }
 
 function el(tag, cls) { const n = document.createElement(tag); if (cls) n.className = cls; return n; }

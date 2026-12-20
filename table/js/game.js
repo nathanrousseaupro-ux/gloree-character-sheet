@@ -11,7 +11,7 @@ const DEFAULT_WORLD = { w: 1500, h: 1000 }; // surface affichée tant qu'aucune 
 const LOG_MAX = 200;
 
 function newGameState(code) {
-  return {
+  return upgradeState({
     version: 1,
     code,
     map: null,                    // { id, w, h } — l'image elle-même voyage à part
@@ -20,11 +20,13 @@ function newGameState(code) {
     blocked: [],                  // cases grises inaccessibles, 'x,y'
     marks: {},                    // marqueurs : 'c:x,y' (case), 'h:x,y' (ligne du haut), 'v:x,y' (ligne de gauche) -> { color, by }
     players: {},                  // playerId -> { name, color, online }
-    mode: 'visite',               // 'visite' | 'combat'
+    mode: 'visite',               // 'visite' | 'combat' | 'plan'
+    plan: { marks: {}, arrows: [] }, // calque de planification : marqueurs et flèches { id, from:[x,y], to:[x,y], color, by }
+    objectives: [],               // { id, type, x, y, color, label, done }
     turn: { order: [], active: null }, // ordre de passage (fil « Déroulé MJ »)
     sheets: {},                   // playerId -> fiche Gloree (fil « Fiche à la table »)
     log: [],                      // { at, kind, text, data } (jets de dés, événements)
-  };
+  });
 }
 
 function uid(prefix) { return prefix + Math.random().toString(36).slice(2, 9); }
@@ -51,6 +53,31 @@ function freeCellNear(s, cx, cy) {
     }
   }
   return { x: cx, y: cy };
+}
+
+const MODES = { visite: '🧭 Visite', combat: '⚔ Combat', plan: '📐 Planification' };
+const OBJECTIVE_TYPES = {
+  tresor:  { icon: '💰', label: 'Trésor' },
+  carte:   { icon: '🗺️', label: 'Carte' },
+  porte:   { icon: '🚪', label: 'Porte' },
+  bateau:  { icon: '⛵', label: 'Bateau' },
+  sortie:  { icon: '🏁', label: 'Sortie' },
+  cle:     { icon: '🗝️', label: 'Clé' },
+  personne:{ icon: '👤', label: 'Personne' },
+  danger:  { icon: '☠️', label: 'Danger' },
+  lieu:    { icon: '⭐', label: 'Lieu' },
+};
+const COLOR_RE = /^#[0-9a-f]{6}$/i;
+
+/* Ajoute les champs absents d'une partie sauvegardée avant leur création. */
+function upgradeState(s) {
+  s.blocked = s.blocked || [];
+  s.marks = s.marks || {};
+  s.plan = s.plan || { marks: {}, arrows: [] };
+  s.plan.marks = s.plan.marks || {};
+  s.plan.arrows = s.plan.arrows || [];
+  s.objectives = s.objectives || [];
+  return s;
 }
 
 const MARK_RE = /^[chv]:\d{1,3},\d{1,3}$/;
@@ -136,24 +163,69 @@ const ACTIONS = {
   },
   /* Marqueur de couleur posé (ou retiré si color est vide) par n'importe qui.
      Un joueur ne retire que ses propres marqueurs, le MJ retire tout. */
+  // layer = 'plan' : marqueur sur le calque de planification.
   setMark(s, by, p) {
     if (typeof p.key !== 'string' || !MARK_RE.test(p.key)) return false;
-    s.marks = s.marks || {};
-    const cur = s.marks[p.key];
+    const marks = p.layer === 'plan' ? s.plan.marks : s.marks;
+    const cur = marks[p.key];
     if (!p.color) {
       if (!cur || (!by.isGM && cur.by !== by.playerId)) return false;
-      delete s.marks[p.key];
+      delete marks[p.key];
       return true;
     }
-    if (!/^#[0-9a-f]{6}$/i.test(p.color)) return false;
+    if (!COLOR_RE.test(p.color)) return false;
     if (cur && !by.isGM && cur.by !== by.playerId) return false;
-    s.marks[p.key] = { color: p.color, by: by.isGM ? 'mj' : by.playerId };
+    marks[p.key] = { color: p.color, by: by.isGM ? 'mj' : by.playerId };
     return true;
   },
-  clearMarks(s, by) {
+  clearMarks(s, by, p) {
     if (!by.isGM) return false;
-    s.marks = {};
+    if (p.layer === 'plan') s.plan = { marks: {}, arrows: [] };
+    else s.marks = {};
     return true;
+  },
+  /* Flèche sur le calque, d'une case à une autre. */
+  addArrow(s, by, p) {
+    if (!Array.isArray(p.from) || !Array.isArray(p.to) || !COLOR_RE.test(p.color)) return false;
+    const from = [clampInt(p.from[0], 0, 999), clampInt(p.from[1], 0, 999)];
+    const to = [clampInt(p.to[0], 0, 999), clampInt(p.to[1], 0, 999)];
+    if (from[0] === to[0] && from[1] === to[1]) return false;
+    if (s.plan.arrows.length >= 300) return false;
+    s.plan.arrows.push({ id: uid('a'), from, to, color: p.color, by: by.isGM ? 'mj' : by.playerId });
+    return true;
+  },
+  removeArrow(s, by, p) {
+    const a = s.plan.arrows.find(a => a.id === p.id);
+    if (!a || (!by.isGM && a.by !== by.playerId)) return false;
+    s.plan.arrows = s.plan.arrows.filter(x => x !== a);
+    return true;
+  },
+  /* Objectifs : posés par le MJ, visibles de tous. */
+  addObjective(s, by, p) {
+    if (!by.isGM || !OBJECTIVE_TYPES[p.type]) return false;
+    const x = clampInt(p.x, 0, 999), y = clampInt(p.y, 0, 999);
+    s.objectives.push({
+      id: uid('o'), type: p.type, x, y,
+      color: COLOR_RE.test(p.color) ? p.color : '#e8c97a',
+      label: cleanText(p.label, 60) || OBJECTIVE_TYPES[p.type].label,
+      done: false,
+    });
+    addLog(s, 'objective', `Nouvel objectif : ${s.objectives[s.objectives.length - 1].label}.`);
+    return true;
+  },
+  setObjectiveDone(s, by, p) {
+    if (!by.isGM) return false;
+    const o = s.objectives.find(o => o.id === p.id);
+    if (!o || o.done === !!p.done) return false;
+    o.done = !!p.done;
+    addLog(s, 'objective', o.done ? `✓ Objectif atteint : ${o.label}.` : `Objectif rouvert : ${o.label}.`);
+    return true;
+  },
+  removeObjective(s, by, p) {
+    if (!by.isGM) return false;
+    const n = s.objectives.length;
+    s.objectives = s.objectives.filter(o => o.id !== p.id);
+    return s.objectives.length !== n;
   },
   /* Cases grises : cells = ['x,y', …], blocked = true/false. all = 'block' | 'open' pour toute la carte. */
   setBlocked(s, by, p) {
@@ -175,9 +247,9 @@ const ACTIONS = {
     return true;
   },
   setMode(s, by, p) {
-    if (!by.isGM || (p.mode !== 'visite' && p.mode !== 'combat') || s.mode === p.mode) return false;
+    if (!by.isGM || !MODES[p.mode] || s.mode === p.mode) return false;
     s.mode = p.mode;
-    addLog(s, 'mode', p.mode === 'combat' ? '⚔ Passage en mode combat.' : '🧭 Retour en mode visite.');
+    addLog(s, 'mode', `Passage en mode ${MODES[p.mode]}.`);
     return true;
   },
 };

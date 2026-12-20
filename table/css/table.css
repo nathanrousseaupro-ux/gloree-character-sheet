@@ -112,6 +112,28 @@ body:not(.is-gm) .gm-only, body:not(.is-player) .player-only { display: none !im
 .tool-hint { font-size: 14px; font-style: italic; color: var(--cream); background: rgba(0,0,0,.6); padding: 2px 8px; border-radius: 4px; pointer-events: none !important; }
 .tool-hint:empty { display: none; }
 
+.grid .plan .mk-cell { fill-opacity: .35; stroke-dasharray: 4 3; }
+.grid .plan .arrow { opacity: .85; }
+.grid .plan line { stroke-linecap: round; }
+.board.plan-on .map-img { filter: saturate(.6) brightness(.85); }
+.board[data-tool=arrow], .board[data-tool=objective] { cursor: crosshair; }
+.board[data-tool=arrow] .token, .board[data-tool=objective] .token { pointer-events: none; }
+.objectives { position: absolute; inset: 0; pointer-events: none; }
+.objective {
+  position: absolute; display: flex; align-items: center; justify-content: center; line-height: 1;
+  border: 3px solid var(--obj); border-radius: 22%; background: color-mix(in srgb, var(--obj) 30%, rgba(0,0,0,.55));
+  box-shadow: 0 0 12px var(--obj);
+}
+.objective.done { opacity: .45; box-shadow: none; filter: grayscale(.7); }
+.objective.done::after { content: '✓'; position: absolute; right: 4%; bottom: 0; font-size: .5em; color: #9f9; font-weight: 700; }
+.plan-toggle { background: rgba(18,14,8,.9); border: 1px solid var(--border-hi); border-radius: var(--radius); padding: 5px 8px; color: var(--cream); }
+select { font: inherit; color: var(--cream); background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; flex: 1; min-width: 0; }
+.obj-form { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.obj-icon { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid; border-radius: 6px; flex: none; }
+.obj-list li.done .pname { text-decoration: line-through; opacity: .6; }
+.obj-state { color: #9f9; font-size: 14px; }
+.log-objective span { color: #b8e0a0; }
+
 /* ── Panneau ── */
 .side { width: 330px; flex: none; border-left: 1px solid var(--border); background: var(--bg-card); display: flex; flex-direction: column; min-height: 0; }
 .tabs { display: flex; border-bottom: 1px solid var(--border); flex: none; }
