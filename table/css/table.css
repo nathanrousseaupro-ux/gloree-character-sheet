@@ -174,3 +174,35 @@ select { font: inherit; color: var(--cream); background: var(--bg-input); border
   .board-wrap { min-height: 55vh; }
   .side { width: auto; border-left: none; border-top: 1px solid var(--border); max-height: 45vh; }
 }
+
+/* ── Jets de dés ── */
+.dice-form label { margin: 6px 0; }
+.dice-form select { width: 100%; margin-top: 4px; }
+.dice-faces { flex-wrap: nowrap; gap: 4px; margin: 8px 0; }
+.dice-faces button { padding: 6px 0; min-width: 0; font-size: 12px; letter-spacing: 0; }
+.dice-row { margin: 6px 0; }
+.dice-lbl { font-size: 14px; color: var(--cream-dim); }
+.dice-count { font: 700 18px var(--font-head); color: var(--gold-lite); min-width: 22px; text-align: center; }
+.dice-mod { width: 64px !important; }
+.dice-malus { margin: 4px 0 10px !important; color: var(--cream-dim); font-size: 14px; }
+.dice-go { width: 100%; font-size: 16px; padding: 10px; }
+.dice-go span { font-weight: 400; opacity: .8; margin-left: 4px; }
+.mini-file { width: 100%; font-size: 12px; padding: 4px 8px; }
+.rolls { list-style: none; margin: 0; padding: 0; }
+.roll { display: flex; gap: 10px; align-items: center; padding: 6px 8px; margin-bottom: 6px; border-radius: var(--radius); border-left: 4px solid var(--who); background: rgba(255,255,255,.03); }
+.roll.latest { background: rgba(201,168,76,.12); }
+.roll-total { font: 700 22px var(--font-head); color: var(--gold-lite); min-width: 40px; text-align: center; }
+.roll.latest .roll-total { font-size: 28px; }
+.roll-body { flex: 1; min-width: 0; }
+.roll-head { font-size: 15px; }
+.roll-head span { color: var(--cream-dim); }
+.roll-detail { font-size: 13px; color: var(--cream-dim); }
+.roll time { font-size: 12px; color: var(--cream-dim); align-self: flex-start; }
+.roll.mark-max .roll-total { color: #9fe0a0; text-shadow: 0 0 10px rgba(120,220,120,.6); }
+.roll.mark-min .roll-total { color: #f0a0a8; text-shadow: 0 0 10px rgba(220,80,100,.6); }
+.roll.mark-max .roll-detail, .roll.mark-min .roll-detail { color: var(--cream); }
+.log-roll span { color: var(--gold-lite); }
+.roll-toast { position: absolute; left: 12px; bottom: 12px; width: min(340px, calc(100% - 80px)); z-index: 30; cursor: pointer; }
+.roll-toast .roll { background: rgba(18,14,8,.95); box-shadow: 0 4px 18px rgba(0,0,0,.7); border: 1px solid var(--border-hi); border-left-width: 4px; border-left-color: var(--who); margin: 0; }
+.roll-toast.show { animation: toast-in .25s ease-out; }
+@keyframes toast-in { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
