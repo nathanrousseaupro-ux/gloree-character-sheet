@@ -341,6 +341,41 @@ const ACTIONS = {
     s.blocked = [...set];
     return true;
   },
+  /* Gomme : retire ce qui se trouve sur les cases (et traits) visés.
+     cells = ['x,y', …], edges = ['h:x,y' | 'v:x,y', …], plan = calque de planification visible.
+     Un joueur n'efface que ce qu'il a posé ; le MJ efface tout, objectifs compris. */
+  erase(s, by, p) {
+    if (!Array.isArray(p.cells)) return false;
+    const mine = o => by.isGM || o.by === by.playerId;
+    const cells = new Set(p.cells.slice(0, 5000).filter(c => typeof c === 'string' && CELL_RE.test(c)));
+    const keys = new Set([...cells].map(c => 'c:' + c));
+    (Array.isArray(p.edges) ? p.edges.slice(0, 5000) : []).forEach(k => { if (typeof k === 'string' && MARK_RE.test(k)) keys.add(k); });
+    let changed = false;
+    const layers = p.plan ? [s.marks, s.plan.marks] : [s.marks];
+    layers.forEach(marks => keys.forEach(k => { if (marks[k] && mine(marks[k])) { delete marks[k]; changed = true; } }));
+    if (p.plan) {
+      const n = s.plan.arrows.length;
+      s.plan.arrows = s.plan.arrows.filter(a => !(mine(a) && (cells.has(a.from.join(',')) || cells.has(a.to.join(',')))));
+      changed = changed || s.plan.arrows.length !== n;
+    }
+    if (by.isGM) {
+      const n = s.objectives.length;
+      s.objectives = s.objectives.filter(o => !cells.has(o.x + ',' + o.y));
+      changed = changed || s.objectives.length !== n;
+    }
+    return changed;
+  },
+  /* MJ : vide un calque entier. */
+  clearLayer(s, by, p) {
+    if (!by.isGM) return false;
+    if (p.layer === 'marks') s.marks = {};
+    else if (p.layer === 'plan') s.plan = { marks: {}, arrows: [] };
+    else if (p.layer === 'objectives') s.objectives = [];
+    else if (p.layer === 'blocked') s.blocked = [];
+    else if (p.layer === 'all') { s.marks = {}; s.plan = { marks: {}, arrows: [] }; s.objectives = []; s.blocked = []; }
+    else return false;
+    return true;
+  },
   setMode(s, by, p) {
     if (!by.isGM || !MODES[p.mode] || s.mode === p.mode) return false;
     s.mode = p.mode;
@@ -348,6 +383,40 @@ const ACTIONS = {
     return true;
   },
 };
+
+/* ── Historique (côté MJ) : retour arrière / avant sur tout ce qui est posé au plateau,
+   par le MJ comme par les joueurs. Gardé en mémoire seulement, pas sauvegardé. ── */
+const BOARD_KEYS = ['tokens', 'blocked', 'marks', 'plan', 'objectives', 'grid'];
+const HISTORY_MAX = 100;
+function boardSnapshot(s) { const o = {}; BOARD_KEYS.forEach(k => { o[k] = s[k]; }); return JSON.stringify(o); }
+function newHistory() { return { undo: [], redo: [], lastKey: null, lastAt: 0 }; }
+/* À appeler après une action réussie, avec l'instantané pris juste avant.
+   Les rafales d'une même action (glisser la grille…) ne font qu'une étape. */
+function historyRecord(h, before, after, key) {
+  if (before === after) return;
+  const now = Date.now();
+  if (!(key && key === h.lastKey && now - h.lastAt < 700)) {
+    h.undo.push(before);
+    if (h.undo.length > HISTORY_MAX) h.undo.shift();
+  }
+  h.redo = [];
+  h.lastKey = key; h.lastAt = now;
+}
+/* Restaure un instantané. Les pions des joueurs arrivés depuis sont gardés. */
+function restoreBoard(s, snap) {
+  const o = JSON.parse(snap);
+  const keep = s.tokens.filter(t => t.owner && s.players[t.owner] && !o.tokens.some(x => x.owner === t.owner));
+  BOARD_KEYS.forEach(k => { s[k] = o[k]; });
+  s.tokens = s.tokens.filter(t => !t.owner || s.players[t.owner]).concat(keep);
+}
+function historyStep(s, h, dir) {
+  const from = dir < 0 ? h.undo : h.redo, to = dir < 0 ? h.redo : h.undo;
+  if (!from.length) return false;
+  to.push(boardSnapshot(s));
+  restoreBoard(s, from.pop());
+  h.lastKey = null;
+  return true;
+}
 
 /* Point d'entrée unique, côté MJ. */
 function applyAction(s, by, name, payload) {

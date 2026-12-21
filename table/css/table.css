@@ -77,6 +77,18 @@ body:not(.is-gm) .gm-only, body:not(.is-player) .player-only { display: none !im
 .board.aligning { cursor: move; outline: 2px dashed var(--gold); outline-offset: -2px; }
 .board.aligning .grid-lines { opacity: .9 !important; }
 .board.aligning .token, .board.aligning .objectives { pointer-events: none; }
+.board[data-tool=erase] { cursor: cell; }
+.board[data-tool=erase] .token, .board[data-tool=erase] .objectives { pointer-events: none; }
+.grid .erase rect { fill: rgba(220, 60, 60, .35); stroke: #e05050; stroke-width: 2; }
+.board.hide-marks .grid .marks, .board.hide-blocked .grid .blocked,
+.board.hide-objectives .objectives, .board.hide-tokens .tokens { display: none; }
+.layers { width: 100%; border-collapse: collapse; font-size: .92em; }
+.layers td { padding: 3px 4px; border-bottom: 1px solid var(--border); }
+.layers td.n { color: var(--cream-dim); text-align: right; width: 2.5em; }
+.layers td.x { text-align: right; width: 1%; white-space: nowrap; }
+.undo-row { display: flex; gap: 6px; margin-bottom: 8px; }
+.undo-row button { flex: 1; }
+.tool-bar .undo-btn { padding-left: 10px; padding-right: 10px; }
 #btnAlign.on { border-color: var(--gold); color: var(--gold); }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .map-img, .map-blank { position: absolute; inset: 0; width: 100%; height: 100%; }
