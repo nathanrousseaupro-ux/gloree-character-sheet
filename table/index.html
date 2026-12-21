@@ -118,19 +118,28 @@
       <div class="block gm-only">
         <h3>Carte et grille</h3>
         <label class="file-btn">Importer une image de carte<input type="file" id="mapFile" accept="image/*" hidden></label>
-        <button type="button" id="btnCalib">Régler la grille avec une porte</button>
+        <button type="button" id="btnCalib">Mesurer la grille (porte ou long mur)</button>
         <div id="calibBox" class="calib-box" hidden>
           <p id="calibHint" class="hint"></p>
           <form id="calibForm" class="row" hidden>
-            <input id="calibMeters" value="1" inputmode="decimal" aria-label="Largeur en mètres"> <span>m</span>
+            <input id="calibMeters" value="1" inputmode="decimal" aria-label="Nombre de cases"> <span>m</span>
             <button type="submit" class="primary mini">Valider</button>
           </form>
           <button type="button" id="calibCancel" class="mini">Annuler</button>
         </div>
+        <button type="button" id="btnAlign">Caler la grille à la main</button>
+        <div id="alignBox" class="calib-box" hidden>
+          <p class="hint">Glisse sur la carte pour faire coïncider la grille avec les dalles. Maj + molette (ou les boutons) : taille des cases. Clavier : flèches = 1 px, Maj + flèche = 5 px, + et − = taille fine.</p>
+          <div class="row">
+            <button type="button" id="alignSmaller" class="mini" title="Cases plus petites">Case −</button>
+            <button type="button" id="alignBigger" class="mini" title="Cases plus grandes">Case +</button>
+            <button type="button" id="alignDone" class="primary mini">Terminé</button>
+          </div>
+        </div>
         <label>Taille d'une case (1 m), en pixels de la carte
           <div class="row">
             <input id="gridSizeRange" type="range" min="8" max="300" step="0.5">
-            <input id="gridSize" type="number" min="8" max="400" step="0.5" class="num">
+            <input id="gridSize" type="number" min="8" max="400" step="0.1" class="num">
           </div>
         </label>
         <label>Décalage horizontal <input id="gridOx" type="range" min="0" max="50" step="1"></label>

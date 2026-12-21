@@ -14,6 +14,7 @@ class Board {
     this.state = null;
     this.mapSrc = null;
     this.calib = null;          // points cliqués pendant l'étalonnage
+    this.aligning = false;      // MJ : cadrage de la grille à la main (glisser = déplacer la grille)
     this.drag = null;
     this.tool = 'move';         // 'move' | 'mark' | 'block'
 
@@ -225,6 +226,24 @@ class Board {
     }
   }
 
+  /* ── Cadrage de la grille à la main (MJ) ──
+     Glisser déplace la grille sur la carte, Maj + molette change la taille des cases
+     autour du pointeur. Les changements passent par opts.onGrid({ size, ox, oy }). */
+  startAlign() { this.aligning = true; this.root.classList.add('aligning'); }
+  stopAlign() { this.aligning = false; this.root.classList.remove('aligning'); }
+  /* Nouvelle taille de case en gardant fixe le point (wx, wy) de la grille. */
+  gridResizedAt(size, wx, wy) {
+    const g = this.state.grid;
+    size = Math.min(400, Math.max(8, size));
+    const ux = (wx - g.ox) / g.size, uy = (wy - g.oy) / g.size;
+    return { size, ox: wx - ux * size, oy: wy - uy * size };
+  }
+  /* Point du plateau au centre de l'écran (pivot des boutons de taille). */
+  viewCenter() {
+    const r = this.root.getBoundingClientRect();
+    return this.toWorld(r.left + r.width / 2, r.top + r.height / 2);
+  }
+
   /* ── Vue ── */
   applyView() {
     this.world.style.transform = `translate(${this.view.x}px, ${this.view.y}px) scale(${this.view.z})`;
@@ -270,6 +289,12 @@ class Board {
   /* ── Pointeur ── */
   onWheel(e) {
     e.preventDefault();
+    if (this.aligning && this.state && (e.shiftKey || e.altKey)) {
+      const p = this.toWorld(e.clientX, e.clientY);
+      const step = e.altKey ? 0.1 : 0.5;
+      this.opts.onGrid(this.gridResizedAt(this.state.grid.size + (e.deltaY < 0 ? step : -step), p.x, p.y));
+      return;
+    }
     const r = this.root.getBoundingClientRect();
     this.zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
   }
@@ -281,6 +306,13 @@ class Board {
       if (this.calib.pts.length > 2) this.calib.pts = [p];
       this.renderCalib();
       if (this.calib.pts.length === 2) this.calib.cb(this.calib.pts[0], this.calib.pts[1]);
+      return;
+    }
+    if (this.aligning && this.state) {
+      const g = this.state.grid;
+      this.drag = { kind: 'grid', sx: e.clientX, sy: e.clientY, ox: g.ox, oy: g.oy };
+      this.root.classList.add('panning');
+      e.preventDefault();
       return;
     }
     if (this.tool === 'arrow' && this.state) {
@@ -315,6 +347,11 @@ class Board {
   }
   onMoveEvt(e) {
     if (!this.drag) return;
+    if (this.drag.kind === 'grid') {
+      const d = this.drag, z = this.view.z;
+      this.opts.onGrid({ ox: d.ox + (e.clientX - d.sx) / z, oy: d.oy + (e.clientY - d.sy) / z });
+      return;
+    }
     if (this.drag.kind === 'paint') {
       const k = this.targetAt(e.clientX, e.clientY, false);
       if (k && !this.drag.cells.has(k.slice(2))) { this.drag.cells.add(k.slice(2)); this.renderCells(); }
@@ -338,6 +375,7 @@ class Board {
     const d = this.drag;
     this.drag = null;
     this.root.classList.remove('panning');
+    if (d.kind === 'grid') return;
     if (d.kind === 'paint') { this.opts.onPaint([...d.cells], d.value); this.renderCells(); return; }
     if (d.kind === 'arrow') {
       if (d.to) this.opts.onArrow(d.from, d.to);
