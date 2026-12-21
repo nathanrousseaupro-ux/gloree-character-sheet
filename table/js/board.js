@@ -14,6 +14,7 @@ class Board {
     this.state = null;
     this.mapSrc = null;
     this.calib = null;          // points cliqués pendant l'étalonnage
+    this.hidden = new Set();    // calques masqués chez ce spectateur : marks, objectives, blocked, tokens
     this.aligning = false;      // MJ : cadrage de la grille à la main (glisser = déplacer la grille)
     this.drag = null;
     this.tool = 'move';         // 'move' | 'mark' | 'block'
@@ -26,7 +27,7 @@ class Board {
     this.blank = el('div', 'map-blank');
     this.svg = document.createElementNS(SVG_NS, 'svg');
     this.svg.classList.add('grid');
-    this.svg.innerHTML = '<defs><pattern id="gridPat" patternUnits="userSpaceOnUse"><path fill="none"/></pattern></defs><g class="blocked"></g><rect class="grid-lines" width="100%" height="100%" fill="url(#gridPat)"/><g class="marks"></g><g class="plan"></g><g class="calib"></g>';
+    this.svg.innerHTML = '<defs><pattern id="gridPat" patternUnits="userSpaceOnUse"><path fill="none"/></pattern></defs><g class="blocked"></g><rect class="grid-lines" width="100%" height="100%" fill="url(#gridPat)"/><g class="marks"></g><g class="plan"></g><g class="calib"></g><g class="erase"></g>';
     this.objLayer = el('div', 'objectives');
     this.tokensLayer = el('div', 'tokens');
     this.world.append(this.blank, this.img, this.svg, this.objLayer, this.tokensLayer);
@@ -229,6 +230,23 @@ class Board {
   /* ── Cadrage de la grille à la main (MJ) ──
      Glisser déplace la grille sur la carte, Maj + molette change la taille des cases
      autour du pointeur. Les changements passent par opts.onGrid({ size, ox, oy }). */
+  /* Aperçu des cases balayées par la gomme. */
+  showErase(off) {
+    const gEl = this.svg.querySelector('.erase');
+    if (off === null || !this.drag || this.drag.kind !== 'erase') { gEl.innerHTML = ''; return; }
+    const g = this.state.grid, z = g.size;
+    gEl.innerHTML = [...this.drag.cells].map(c => {
+      const [x, y] = c.split(',').map(Number);
+      return `<rect x="${g.ox + x * z}" y="${g.oy + y * z}" width="${z}" height="${z}"/>`;
+    }).join('');
+  }
+
+  layerVisible(l) { return !this.hidden.has(l); }
+  setLayerVisible(l, on) {
+    if (on) this.hidden.delete(l); else this.hidden.add(l);
+    this.root.classList.toggle('hide-' + l, !on);
+  }
+
   startAlign() { this.aligning = true; this.root.classList.add('aligning'); }
   stopAlign() { this.aligning = false; this.root.classList.remove('aligning'); }
   /* Nouvelle taille de case en gardant fixe le point (wx, wy) de la grille. */
@@ -322,6 +340,16 @@ class Board {
       e.preventDefault();
       return;
     }
+    if (this.tool === 'erase' && this.state) {
+      const c = this.cellAt(e.clientX, e.clientY);
+      if (!c) return;
+      this.drag = { kind: 'erase', cells: new Set([c.join(',')]), edges: new Set() };
+      const k = this.targetAt(e.clientX, e.clientY, true);
+      if (k && k[0] !== 'c') this.drag.edges.add(k);
+      this.showErase();
+      e.preventDefault();
+      return;
+    }
     if (this.tool === 'block' && this.state) {
       const k = this.targetAt(e.clientX, e.clientY, false);
       if (!k) return;
@@ -352,6 +380,13 @@ class Board {
       this.opts.onGrid({ ox: d.ox + (e.clientX - d.sx) / z, oy: d.oy + (e.clientY - d.sy) / z });
       return;
     }
+    if (this.drag.kind === 'erase') {
+      const c = this.cellAt(e.clientX, e.clientY);
+      const k = this.targetAt(e.clientX, e.clientY, true);
+      if (k && k[0] !== 'c') this.drag.edges.add(k);
+      if (c && !this.drag.cells.has(c.join(','))) { this.drag.cells.add(c.join(',')); this.showErase(); }
+      return;
+    }
     if (this.drag.kind === 'paint') {
       const k = this.targetAt(e.clientX, e.clientY, false);
       if (k && !this.drag.cells.has(k.slice(2))) { this.drag.cells.add(k.slice(2)); this.renderCells(); }
@@ -376,6 +411,7 @@ class Board {
     this.drag = null;
     this.root.classList.remove('panning');
     if (d.kind === 'grid') return;
+    if (d.kind === 'erase') { this.showErase(null); this.opts.onErase([...d.cells], [...d.edges]); return; }
     if (d.kind === 'paint') { this.opts.onPaint([...d.cells], d.value); this.renderCells(); return; }
     if (d.kind === 'arrow') {
       if (d.to) this.opts.onArrow(d.from, d.to);

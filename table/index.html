@@ -54,6 +54,7 @@
       <button type="button" data-tool="arrow" title="Tracer des flèches sur le calque de planification">➜ Flèche</button>
       <button type="button" data-tool="block" class="gm-only" title="Griser les cases inaccessibles">▦ Cases grises</button>
       <button type="button" data-tool="objective" class="gm-only" title="Poser un objectif">◆ Objectif</button>
+      <button type="button" data-tool="erase" title="Effacer ce qui est posé sur les cases">⌫ Gomme</button>
       <label class="inline plan-toggle"><input type="checkbox" id="planToggle"> Calque</label>
       <span id="toolHint" class="tool-hint"></span>
     </div>
@@ -82,6 +83,24 @@
           <input id="myColor" type="color" aria-label="Couleur du pion">
         </div>
         <p class="hint">Fais glisser ton pion sur le plateau. Glisse le fond pour te déplacer, molette pour zoomer.</p>
+      </div>
+
+      <!-- Édition des calques -->
+      <div class="block">
+        <h3>Calques</h3>
+        <div class="undo-row gm-only">
+          <button type="button" id="btnUndo" class="mini" title="Retour arrière (Ctrl+Z)">↶ Annuler</button>
+          <button type="button" id="btnRedo" class="mini" title="Retour avant (Ctrl+Y)">↷ Rétablir</button>
+        </div>
+        <table class="layers">
+          <tr><td><label class="inline"><input type="checkbox" data-layer-show="tokens"> Pions</label></td><td class="n" data-layer-count="tokens"></td><td class="x"></td></tr>
+          <tr><td><label class="inline"><input type="checkbox" data-layer-show="marks"> Marqueurs</label></td><td class="n" data-layer-count="marks"></td><td class="x gm-only"><button type="button" class="mini" data-layer-clear="marks">Vider</button></td></tr>
+          <tr><td><label class="inline"><input type="checkbox" data-layer-show="plan"> Calque de plan</label></td><td class="n" data-layer-count="plan"></td><td class="x gm-only"><button type="button" class="mini" data-layer-clear="plan">Vider</button></td></tr>
+          <tr><td><label class="inline"><input type="checkbox" data-layer-show="objectives"> Objectifs</label></td><td class="n" data-layer-count="objectives"></td><td class="x gm-only"><button type="button" class="mini" data-layer-clear="objectives">Vider</button></td></tr>
+          <tr><td><label class="inline"><input type="checkbox" data-layer-show="blocked"> Cases grises</label></td><td class="n" data-layer-count="blocked"></td><td class="x gm-only"><button type="button" class="mini" data-layer-clear="blocked">Vider</button></td></tr>
+        </table>
+        <button type="button" class="mini gm-only" data-layer-clear="all" style="margin-top:6px;width:100%">Tout effacer (sauf pions)</button>
+        <p class="hint">Les cases cochées s'affichent chez toi seulement. Outil ⌫ Gomme pour effacer case par case.<span class="gm-only"> Ctrl+Z / Ctrl+Y : retour arrière / avant sur tout ce qui a été posé, y compris par les joueurs.</span></p>
       </div>
 
       <!-- MJ : mode -->
