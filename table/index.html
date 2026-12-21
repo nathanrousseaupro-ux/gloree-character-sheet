@@ -63,6 +63,7 @@
       <button type="button" id="zoomFit" title="Voir toute la carte">⤢</button>
       <button type="button" id="focusMine" class="player-only" title="Centrer sur mon pion">◎</button>
     </div>
+    <div id="rollToast" class="roll-toast" hidden title="Cliquer pour masquer"></div>
   </div>
 
   <aside class="side">
@@ -179,9 +180,33 @@
     </section>
 
     <section id="paneDice" class="pane" hidden>
+      <form id="rollForm" class="block dice-form" autocomplete="off">
+        <h3>Lancer les dés</h3>
+        <label class="gm-only">Lancer pour
+          <select id="rollAs"></select>
+        </label>
+        <label>Jet
+          <select id="rollChoice"></select>
+        </label>
+        <label id="rollLabelRow">Intitulé <input id="rollLabel" maxlength="60" placeholder="Ex. Dégâts épée, Initiative"></label>
+        <div class="dice-faces seg" id="diceFaces"></div>
+        <div class="row dice-row">
+          <span class="dice-lbl">Nombre</span>
+          <button type="button" id="rollMinus" class="mini">−</button>
+          <strong id="rollCount" class="dice-count">1</strong>
+          <button type="button" id="rollPlus" class="mini">+</button>
+          <span class="dice-lbl">Modif.</span>
+          <input id="rollMod" type="number" value="0" min="-50" max="50" class="num dice-mod" aria-label="Modificateur">
+        </div>
+        <label class="inline dice-malus"><input type="checkbox" id="rollMalus"> Défavorisation (− 1d4)</label>
+        <button type="submit" id="btnRoll" class="primary dice-go">🎲 Lancer <span id="rollPreview"></span></button>
+        <p id="sheetSource" class="hint player-only"></p>
+        <label class="file-btn player-only mini-file">Charger ma fiche (.json)<input type="file" id="sheetFile" accept=".json,application/json" hidden></label>
+        <p class="hint">Le résultat s'affiche pour toute la table. Le MJ juge la réussite.</p>
+      </form>
       <div class="block">
-        <h3>Jets de dés</h3>
-        <p class="hint">Prochaine étape : choisir une compétence ou une stat, le site lance le dé et affiche le résultat à toute la table. Le MJ juge la réussite.</p>
+        <h3>Historique des jets</h3>
+        <ul id="rollList" class="rolls"></ul>
       </div>
     </section>
   </aside>
@@ -192,6 +217,7 @@
 <script src="js/game.js"></script>
 <script src="js/store.js"></script>
 <script src="js/board.js"></script>
+<script src="js/dice.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
