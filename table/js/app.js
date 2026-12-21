@@ -404,6 +404,8 @@ function renderAll() {
     li.querySelector('span').textContent = e.text;
     log.append(li);
   });
+
+  renderDice(s);
 }
 
 function setField(id, v) { const n = $(id); if (n && document.activeElement !== n) n.value = v; }
@@ -511,6 +513,8 @@ function bind() {
   // Joueur : mon pion
   $('myName').onchange = e => { const t = myToken(); if (t) act('renameToken', { id: t.id, name: e.target.value }); };
   $('myColor').onchange = e => { const t = myToken(); if (t) act('colorToken', { id: t.id, color: e.target.value }); };
+
+  bindDice();
 
   window.addEventListener('resize', () => { if (app.board) app.board.applyView(); });
   window.addEventListener('beforeunload', () => { if (app.conn) app.conn.close(); });
