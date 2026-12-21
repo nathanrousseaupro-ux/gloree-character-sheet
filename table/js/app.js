@@ -17,6 +17,7 @@ const app = {
   conns: new Map(),    // côté MJ : playerId -> connexion
   board: null,
   joinedOnce: false,
+  history: newHistory(), // côté MJ : retour arrière / avant
 };
 
 function genCode() {
@@ -107,7 +108,7 @@ function openHost(resume) {
         const tok = app.state.tokens.find(t => t.owner === pid);
         sendSignal(msg.x, msg.y, tok ? tok.color : '#e8c97a', app.state.players[pid] ? app.state.players[pid].name : '');
       } else if (msg.t === 'action' && pid) {
-        if (applyAction(app.state, { playerId: pid, isGM: false }, msg.name, msg.payload)) commit();
+        if (hostApply({ playerId: pid, isGM: false }, msg.name, msg.payload)) commit();
         else conn.send({ t: 'state', state: stateFor(pid) }); // refus : on renvoie l'état juste
       }
     });
@@ -152,7 +153,19 @@ function ping(x, y) {
 }
 
 function gmAction(name, payload) {
-  if (applyAction(app.state, { playerId: null, isGM: true }, name, payload)) commit();
+  if (hostApply({ playerId: null, isGM: true }, name, payload)) commit();
+}
+
+/* Côté MJ : applique une action et l'inscrit dans l'historique si le plateau a changé. */
+function hostApply(by, name, payload) {
+  const before = boardSnapshot(app.state);
+  if (!applyAction(app.state, by, name, payload)) return false;
+  historyRecord(app.history, before, boardSnapshot(app.state), name === 'setGrid' ? 'grid' : null);
+  return true;
+}
+function undoRedo(dir) {
+  if (!isGM() || !app.state) return;
+  if (historyStep(app.state, app.history, dir)) commit();
 }
 
 /* Import d'une carte : réduite si besoin puis envoyée à tout le monde. */
@@ -172,6 +185,7 @@ function importMap(file) {
       app.mapData = { id, data };
       app.state.map = { id, w, h };
       app.state.grid.ox = 0; app.state.grid.oy = 0;
+      app.history = newHistory();
       const cols = gridCols(app.state) - 1, rows = gridRows(app.state) - 1;
       app.state.tokens.forEach(t => { t.x = Math.min(t.x, cols); t.y = Math.min(t.y, rows); });
       addLog(app.state, 'info', 'Nouvelle carte importée.');
@@ -296,6 +310,7 @@ function enterTable() {
     arrowColor: () => $('markColor').value,
     onPing: ping,
     onGrid: g => gmAction('setGrid', g),
+    onErase: (cells, edges) => act('erase', { cells, edges, plan: app.board.planVisible() }),
     onArrow: (from, to) => act('addArrow', { from, to, color: $('markColor').value }),
     onArrowClick: cell => {
       const a = app.state.plan.arrows.slice().reverse().find(a => (isGM() || a.by === myPlayerId()) &&
@@ -323,6 +338,7 @@ function renderAll() {
   $('codeText').textContent = isGM() ? s.code : (app.code || s.code);
   $('modeBadge').textContent = MODES[s.mode] || s.mode;
   $('planToggle').checked = app.board.planVisible();
+  renderLayers(s);
   $('planToggle').disabled = s.mode === 'plan';
   $('modeBadge').dataset.mode = s.mode;
   document.querySelectorAll('[data-set-mode]').forEach(b => b.classList.toggle('on', b.dataset.setMode === s.mode));
@@ -522,6 +538,33 @@ function bind() {
   $('btnOpenAll').onclick = () => gmAction('setBlocked', { all: 'open' });
   $('btnClearMarks').onclick = () => gmAction('clearMarks', { layer: 'table' });
   $('btnClearPlan').onclick = () => gmAction('clearMarks', { layer: 'plan' });
+
+  // Édition des calques
+  $('btnUndo').onclick = () => undoRedo(-1);
+  $('btnRedo').onclick = () => undoRedo(1);
+  document.querySelectorAll('[data-layer-show]').forEach(c => {
+    c.onchange = () => {
+      if (c.dataset.layerShow === 'plan') app.board.showPlan = c.checked;
+      else app.board.setLayerVisible(c.dataset.layerShow, c.checked);
+      renderAll();
+    };
+  });
+  document.querySelectorAll('[data-layer-clear]').forEach(b => {
+    b.onclick = () => {
+      const l = b.dataset.layerClear;
+      if (l === 'all' && !confirm('Effacer marqueurs, calque, objectifs et cases grises ? (Retour arrière possible)')) return;
+      gmAction('clearLayer', { layer: l });
+    };
+  });
+  document.addEventListener('keydown', e => {
+    if (!isGM() || !app.state || $('table').hidden || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) undoRedo(-1);
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) undoRedo(1);
+    else return;
+    e.preventDefault();
+  });
   $('planToggle').onchange = e => { app.board.showPlan = e.target.checked; app.board.renderCells(); };
   $('objType').innerHTML = Object.entries(OBJECTIVE_TYPES).map(([k, t]) => `<option value="${k}">${t.icon} ${t.label}</option>`).join('');
 
@@ -550,7 +593,26 @@ const TOOL_HINTS = {
   arrow: 'Glisse d\'une case à une autre pour tracer une flèche sur le calque. Clic sur une case : retire ta flèche qui y passe.',
   ping: 'Clic sur la carte : un signal apparaît chez tout le monde. Astuce : un double-clic fait aussi un ping avec n\'importe quel outil.',
   objective: 'Clic sur une case : pose l\'objectif choisi dans le panneau. Clic sur un objectif : le retire.',
+  erase: 'Clic ou glisser : efface marqueurs, flèches du calque (s\'il est affiché) et objectifs (MJ). Les joueurs n\'effacent que ce qu\'ils ont posé.',
 };
+
+function renderLayers(s) {
+  const counts = {
+    marks: Object.keys(s.marks).length,
+    plan: Object.keys(s.plan.marks).length + s.plan.arrows.length,
+    objectives: s.objectives.length,
+    blocked: s.blocked.length,
+    tokens: s.tokens.length,
+  };
+  Object.entries(counts).forEach(([k, n]) => { const c = document.querySelector(`[data-layer-count="${k}"]`); if (c) c.textContent = n; });
+  document.querySelectorAll('[data-layer-show]').forEach(c => {
+    const l = c.dataset.layerShow;
+    c.checked = l === 'plan' ? app.board.planVisible() : app.board.layerVisible(l);
+    c.disabled = l === 'plan' && s.mode === 'plan';
+  });
+  $('btnUndo').disabled = !app.history.undo.length;
+  $('btnRedo').disabled = !app.history.redo.length;
+}
 
 function startAlign() {
   endCalib();
