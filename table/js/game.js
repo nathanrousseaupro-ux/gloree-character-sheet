@@ -55,6 +55,17 @@ function freeCellNear(s, cx, cy) {
   return { x: cx, y: cy };
 }
 
+/* Types de pion. owner = joueur qui le contrôle (un PJ en a toujours un). */
+const TOKEN_KINDS = {
+  pj:         { label: 'Personnage joueur', short: 'PJ' },
+  pnj:        { label: 'PNJ',               short: 'PNJ' },
+  allie:      { label: 'Allié',             short: 'Allié' },
+  ennemi:     { label: 'Ennemi',            short: 'Ennemi' },
+  invocation: { label: 'Invocation',        short: 'Invocation' },
+};
+function tokenKind(t) { return TOKEN_KINDS[t.kind] ? t.kind : (t.owner ? 'pj' : 'pnj'); }
+function pjToken(s, playerId) { return s.tokens.find(t => t.owner === playerId && tokenKind(t) === 'pj') || null; }
+
 const MODES = { visite: '🧭 Visite', combat: '⚔ Combat', plan: '📐 Planification' };
 const OBJECTIVE_TYPES = {
   tresor:  { icon: '💰', label: 'Trésor' },
@@ -78,6 +89,7 @@ function upgradeState(s) {
   s.plan.arrows = s.plan.arrows || [];
   s.objectives = s.objectives || [];
   s.sheets = s.sheets || {};
+  s.tokens.forEach(t => { t.kind = tokenKind(t); });
   return s;
 }
 
@@ -99,10 +111,10 @@ function playerJoined(s, playerId, name) {
   // De retour avec une fiche : le nom de la fiche fait foi.
   const sheetName = known && s.sheets[playerId] ? s.sheets[playerId].name : '';
   s.players[playerId] = { name: sheetName || cleanText(name, 40) || 'Joueur', color, online: true };
-  if (!s.tokens.some(t => t.owner === playerId)) {
+  if (!pjToken(s, playerId)) {
     const c = centerCell(s);
     const cell = freeCellNear(s, c.x, c.y);
-    s.tokens.push({ id: uid('t'), name: s.players[playerId].name, color, x: cell.x, y: cell.y, owner: playerId });
+    s.tokens.push({ id: uid('t'), name: s.players[playerId].name, color, x: cell.x, y: cell.y, owner: playerId, kind: 'pj' });
   }
   if (!s.sheets[playerId]) s.sheets[playerId] = emptySheet(s.players[playerId].name);
   addLog(s, 'info', `${s.players[playerId].name} ${known ? 'est de retour' : 'rejoint la partie'}.`);
@@ -124,7 +136,7 @@ const ACTIONS = {
     const sheet = cleanSheet(p.sheet, s.players[pid].name);
     s.sheets[pid] = sheet;
     s.players[pid].name = sheet.name;
-    const t = s.tokens.find(t => t.owner === pid);
+    const t = pjToken(s, pid);
     if (t) t.name = sheet.name;
     addLog(s, 'sheet', `Fiche chargée : ${sheet.name}` + (by.isGM ? ' (MJ).' : '.'));
     return true;
@@ -153,17 +165,20 @@ const ACTIONS = {
     else if (f === 'wounds') addLog(s, 'sheet', `${clean.name} : blessure ${p.on ? 'à' : 'soignée,'} ${p.value}` + (by.isGM ? ' (MJ)' : '') + '.');
     if (f === 'name' && clean.name !== cur.name) {
       if (s.players[pid]) s.players[pid].name = clean.name;
-      const t = s.tokens.find(t => t.owner === pid);
+      const t = pjToken(s, pid);
       if (t) t.name = clean.name;
     }
     return true;
   },
-  /* Le MJ retire un joueur absent : son pion et sa fiche partent avec lui. */
+  /* Le MJ retire un joueur absent : son pion et sa fiche partent avec lui,
+     ses autres pions (invocations…) restent, sans contrôleur. */
   removePlayer(s, by, p) {
     if (!by.isGM || !s.players[p.playerId] || s.players[p.playerId].online) return false;
     const name = s.players[p.playerId].name;
-    const ids = s.tokens.filter(t => t.owner === p.playerId).map(t => t.id);
-    s.tokens = s.tokens.filter(t => t.owner !== p.playerId);
+    const gone = t => t.owner === p.playerId && tokenKind(t) === 'pj';
+    const ids = s.tokens.filter(gone).map(t => t.id);
+    s.tokens = s.tokens.filter(t => !gone(t));
+    s.tokens.forEach(t => { if (t.owner === p.playerId) t.owner = null; });
     s.turn.order = s.turn.order.filter(id => !ids.includes(id));
     delete s.players[p.playerId];
     delete s.sheets[p.playerId];
@@ -202,7 +217,25 @@ const ACTIONS = {
     if (!by.isGM) return false;
     const c = centerCell(s);
     const cell = freeCellNear(s, c.x, c.y);
-    s.tokens.push({ id: uid('t'), name: cleanText(p.name, 40) || 'PNJ', color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#5a5a5a', x: cell.x, y: cell.y, owner: null });
+    const owner = p.owner && s.players[p.owner] ? p.owner : null;
+    let kind = TOKEN_KINDS[p.kind] ? p.kind : 'pnj';
+    if (kind === 'pj' && !owner) kind = 'pnj';
+    s.tokens.push({ id: uid('t'), name: cleanText(p.name, 40) || TOKEN_KINDS[kind].short, color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#5a5a5a', x: cell.x, y: cell.y, owner, kind });
+    return true;
+  },
+  /* Le MJ change le type d'un pion et le joueur qui le contrôle. */
+  setToken(s, by, p) {
+    if (!by.isGM) return false;
+    const t = s.tokens.find(t => t.id === p.id);
+    if (!t) return false;
+    let kind = p.kind !== undefined ? p.kind : tokenKind(t);
+    let owner = p.owner !== undefined ? (p.owner || null) : t.owner;
+    if (!TOKEN_KINDS[kind] || (owner && !s.players[owner])) return false;
+    if (kind === 'pj' && !owner) return false;   // un PJ appartient toujours à un joueur
+    if (t.kind === kind && t.owner === owner) return false;
+    // Devenir le PJ d'un joueur : son ancien PJ redevient un PNJ.
+    if (kind === 'pj') s.tokens.forEach(o => { if (o !== t && o.owner === owner && tokenKind(o) === 'pj') { o.kind = 'pnj'; o.owner = null; } });
+    t.kind = kind; t.owner = owner;
     return true;
   },
   removeToken(s, by, p) {

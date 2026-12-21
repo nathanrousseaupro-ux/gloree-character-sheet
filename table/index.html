@@ -14,9 +14,11 @@
 
 <header class="topbar">
   <h1>Glorée <span>· Table de jeu</span></h1>
+  <button type="button" id="btnMenu" class="in-game" title="Revenir à l'accueil">⌂ Menu</button>
   <div class="top-game">
     <span class="code-box">Code <strong id="codeText">—</strong></span>
     <button type="button" id="btnCopyLink" class="gm-only">Copier le lien</button>
+    <button type="button" id="btnSaveGame" class="gm-only" title="Télécharger la partie : carte, pions, personnages et fiches">💾 Sauvegarder</button>
     <span id="modeBadge" class="mode-badge"></span>
   </div>
   <span id="netStatus" class="net-status"></span>
@@ -29,14 +31,21 @@
     <p>Crée la partie : tu obtiens un code à donner aux joueurs. Ta page héberge la partie, garde-la ouverte pendant la séance.</p>
     <button type="button" id="btnCreate" class="primary">Créer une partie</button>
     <button type="button" id="btnResume" hidden></button>
+    <label class="file-btn">Charger une partie sauvegardée<input type="file" id="loadGameFile" accept=".json,application/json" hidden></label>
   </div>
   <div class="card" id="cardJoin">
     <h2>Je suis joueur</h2>
     <form id="joinForm" autocomplete="off">
-      <label>Nom du personnage <input id="joinName" maxlength="40" placeholder="Ex. Aldric"></label>
       <label>Code de la partie <input id="joinCode" maxlength="8" placeholder="Ex. K7XQ2" class="code-input"></label>
+      <label>Nom du personnage <input id="joinName" maxlength="40" placeholder="Ex. Aldric"></label>
+      <p class="hint">De retour dans une partie ? Laisse le nom vide, tu pourras choisir ton personnage.</p>
       <button type="submit" id="btnJoin" class="primary">Rejoindre</button>
     </form>
+    <div id="rosterBox" class="roster" hidden>
+      <h3>Reprendre un personnage</h3>
+      <div id="rosterList" class="roster-list"></div>
+      <button type="button" id="btnRosterNew">Nouveau personnage (nom ci-dessus)</button>
+    </div>
   </div>
   <p id="homeError" class="error" role="alert"></p>
   <p class="home-foot"><a href="../">Créer ou modifier une fiche de personnage</a></p>
@@ -167,10 +176,15 @@
       <div class="block gm-only">
         <h3>Pions</h3>
         <form id="npcForm" class="row">
-          <input id="npcName" maxlength="40" placeholder="Nom du PNJ">
+          <input id="npcName" maxlength="40" placeholder="Nom du pion">
           <input id="npcColor" type="color" value="#5a5a5a" aria-label="Couleur">
           <button type="submit" class="mini">Ajouter</button>
         </form>
+        <div class="row" style="margin-top:6px">
+          <select id="npcKind" aria-label="Type du nouveau pion"></select>
+          <select id="npcOwner" aria-label="Contrôlé par"></select>
+        </div>
+        <p class="hint">Pour chaque pion : son type, et le joueur qui le contrôle (il pourra le déplacer).</p>
         <ul id="tokenList" class="list"></ul>
       </div>
 

@@ -29,7 +29,7 @@ function genCode() {
 function normCode(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); }
 function myPlayerId() { return app.role === 'player' && app.player ? app.player.id : null; }
 function isGM() { return app.role === 'gm'; }
-function myToken() { const id = myPlayerId(); return app.state && id ? app.state.tokens.find(t => t.owner === id) : null; }
+function myToken() { const id = myPlayerId(); return app.state && id ? pjToken(app.state, id) : null; }
 
 function setStatus(text, kind) {
   const n = $('netStatus');
@@ -90,8 +90,18 @@ function openHost(resume) {
     conn.onData(msg => {
       conn.lastSeen = Date.now();
       if (!msg || typeof msg !== 'object') return;
-      if (msg.t === 'hello' && typeof msg.playerId === 'string' && !pid) {
-        pid = msg.playerId.slice(0, 40);
+      if (msg.t === 'who' && !pid) {
+        // Avant d'entrer : les personnages absents, qu'un joueur de retour peut reprendre.
+        const roster = Object.entries(app.state.players).filter(([, p]) => !p.online)
+          .map(([id, p]) => ({ id, name: p.name, color: p.color }));
+        conn.send({ t: 'roster', players: roster });
+      } else if (msg.t === 'hello' && typeof msg.playerId === 'string' && !pid) {
+        const want = msg.playerId.slice(0, 40);
+        if (msg.claim && (!app.state.players[want] || app.state.players[want].online)) {
+          conn.send({ t: 'refused', reason: 'Ce personnage est déjà en jeu.' });
+          return;
+        }
+        pid = want;
         const old = app.conns.get(pid);
         if (old && old !== conn) old.close();
         app.conns.set(pid, conn);
@@ -104,7 +114,7 @@ function openHost(resume) {
         const now = Date.now();
         if (now - (conn.lastSignal || 0) < 500) return;
         conn.lastSignal = now;
-        const tok = app.state.tokens.find(t => t.owner === pid);
+        const tok = pjToken(app.state, pid);
         sendSignal(msg.x, msg.y, tok ? tok.color : '#e8c97a', app.state.players[pid] ? app.state.players[pid].name : '');
       } else if (msg.t === 'action' && pid) {
         if (applyAction(app.state, { playerId: pid, isGM: false }, msg.name, msg.payload)) commit();
@@ -191,11 +201,11 @@ function importMap(file) {
 function startJoin() {
   const code = normCode($('joinCode').value);
   const name = cleanText($('joinName').value, 40);
-  if (!name) { homeError('Indique le nom de ton personnage.'); return; }
   if (!code) { homeError('Indique le code donné par le MJ.'); return; }
   homeError('');
+  $('rosterBox').hidden = true;
   app.player = Store.loadPlayer();
-  app.player.name = name;
+  if (name) app.player.name = name;
   Store.savePlayer(app.player);
   app.role = 'player';
   app.code = code;
@@ -217,14 +227,16 @@ function connectToHost() {
       setStatus('Connexion perdue, nouvelle tentative…', 'err');
       setTimeout(connectToHost, 3000);
     };
-    const watch = setInterval(() => { if (Date.now() - lastSeen > HEARTBEAT_TIMEOUT) lost(); }, HEARTBEAT_EVERY);
+    // Tant que le joueur choisit son personnage, le MJ ne l'interroge pas encore.
+    const watch = setInterval(() => { if (app.joinedOnce && Date.now() - lastSeen > HEARTBEAT_TIMEOUT) lost(); }, HEARTBEAT_EVERY);
     conn.onData(msg => {
       lastSeen = Date.now();
       if (msg && msg.t === 'ping') { conn.send({ t: 'pong' }); return; }
       onHostMessage(msg);
     });
     conn.onClose(lost);
-    conn.send({ t: 'hello', playerId: app.player.id, name: app.player.name });
+    if (app.joinedOnce) sendHello(false);
+    else conn.send({ t: 'who' });
   }).catch(() => {
     if (!app.joinedOnce) {
       $('btnJoin').disabled = false;
@@ -238,9 +250,68 @@ function connectToHost() {
   });
 }
 
+function sendHello(claim) {
+  if (app.conn) app.conn.send({ t: 'hello', playerId: app.player.id, name: app.player.name, claim: !!claim });
+}
+
+function resetJoinButton() {
+  $('btnJoin').disabled = false;
+  $('btnJoin').textContent = 'Rejoindre';
+}
+
+/* Avant d'entrer : nouveau personnage, ou reprise d'un personnage absent de la partie. */
+function showRoster(players) {
+  // Joueur de retour sur le même navigateur : il reprend sa place sans rien choisir.
+  if (players.some(p => p.id === app.player.id)) { sendHello(false); return; }
+  const newChar = () => {
+    const name = cleanText($('joinName').value, 40);
+    if (!name) { homeError('Indique le nom de ton nouveau personnage.'); $('joinName').focus(); return; }
+    homeError('');
+    app.player.name = name;
+    Store.savePlayer(app.player);
+    $('rosterBox').hidden = true;
+    sendHello(false);
+  };
+  if (!players.length) {
+    if (cleanText($('joinName').value, 40)) { newChar(); return; }
+    homeError('Indique le nom de ton personnage.');
+    resetJoinButton();
+    app.conn.close(); app.conn = null;
+    return;
+  }
+  const list = $('rosterList');
+  list.innerHTML = '';
+  players.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = '<span class="dot"></span><span></span>';
+    b.querySelector('.dot').style.background = p.color;
+    b.lastChild.textContent = p.name;
+    b.onclick = () => {
+      app.prevPlayer = Object.assign({}, app.player);
+      app.player.id = p.id;
+      app.player.name = p.name;
+      Store.savePlayer(app.player);
+      $('rosterBox').hidden = true;
+      sendHello(true);
+    };
+    list.append(b);
+  });
+  $('btnRosterNew').onclick = newChar;
+  $('rosterBox').hidden = false;
+  $('btnJoin').textContent = 'Choisis ton personnage ↓';
+  setStatus('', '');
+}
+
 function onHostMessage(msg) {
   if (!msg || typeof msg !== 'object') return;
-  if (msg.t === 'welcome') {
+  if (msg.t === 'roster' && Array.isArray(msg.players) && !app.joinedOnce) {
+    showRoster(msg.players.filter(p => p && typeof p.id === 'string').map(p => ({ id: p.id, name: cleanText(p.name, 40), color: COLOR_RE.test(p.color) ? p.color : '#888888' })));
+  } else if (msg.t === 'refused' && !app.joinedOnce) {
+    homeError(cleanText(msg.reason, 120) || 'Le MJ a refusé la connexion.');
+    if (app.prevPlayer) { app.player = app.prevPlayer; app.prevPlayer = null; Store.savePlayer(app.player); }
+    if (app.conn) app.conn.send({ t: 'who' });
+  } else if (msg.t === 'welcome') {
     setStatus('Connecté', 'ok');
     if (!app.joinedOnce) {
       app.joinedOnce = true;
@@ -357,16 +428,7 @@ function renderAll() {
   $('gridInfo').textContent = `${gridCols(s)} × ${gridRows(s)} cases, soit environ ${gridCols(s)} m × ${gridRows(s)} m` + (s.map ? '' : ' (surface vide, importe une carte)');
 
   // Pions (MJ)
-  $('tokenList').innerHTML = '';
-  s.tokens.forEach(t => {
-    const li = el('li');
-    li.innerHTML = '<span class="dot"></span><span class="pname"></span><button type="button" class="mini" data-focus>Voir</button><button type="button" class="mini danger" data-del>✕</button>';
-    li.querySelector('.dot').style.background = t.color;
-    li.querySelector('.pname').textContent = t.name + (t.owner ? '' : ' · PNJ');
-    li.querySelector('[data-focus]').onclick = () => app.board.focusToken(t.id);
-    li.querySelector('[data-del]').onclick = () => gmAction('removeToken', { id: t.id });
-    $('tokenList').append(li);
-  });
+  if (isGM()) renderTokenList(s);
 
   // Objectifs
   $('objList').innerHTML = s.objectives.length ? '' : '<li class="muted">Aucun objectif pour l\'instant.</li>';
@@ -409,6 +471,90 @@ function renderAll() {
   renderDice(s);
 }
 
+/* MJ : liste des pions, avec type et joueur qui contrôle. */
+function ownerOptions(s, withNone) {
+  return (withNone ? '<option value="">— personne (MJ) —</option>' : '') +
+    Object.entries(s.players).map(([id, p]) => `<option value="${id}">${escapeHtml(p.name)}</option>`).join('');
+}
+function kindOptions() { return Object.entries(TOKEN_KINDS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join(''); }
+function escapeHtml(v) { return String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+function renderTokenList(s) {
+  const list = $('tokenList');
+  if (list.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return; // liste ouverte : on attend
+  list.innerHTML = '';
+  s.tokens.forEach(t => {
+    const li = el('li', 'token-row');
+    li.innerHTML = '<span class="dot"></span><span class="pname"></span><span class="kind-tag"></span><button type="button" class="mini" data-focus>Voir</button><button type="button" class="mini danger" data-del>✕</button>' +
+      '<div class="tk-selects"><select data-kind aria-label="Type">' + kindOptions() + '</select><select data-owner aria-label="Contrôlé par">' + ownerOptions(s, true) + '</select></div>';
+    li.querySelector('.dot').style.background = t.color;
+    li.querySelector('.pname').textContent = t.name;
+    li.querySelector('.kind-tag').textContent = TOKEN_KINDS[tokenKind(t)].short;
+    li.querySelector('[data-kind]').value = tokenKind(t);
+    li.querySelector('[data-owner]').value = t.owner || '';
+    li.querySelector('[data-kind]').onchange = e => {
+      const kind = e.target.value;
+      if (kind === 'pj' && !t.owner) { alert('Choisis d\'abord le joueur qui contrôle ce pion.'); e.target.value = tokenKind(t); return; }
+      gmAction('setToken', { id: t.id, kind });
+    };
+    li.querySelector('[data-owner]').onchange = e => {
+      const owner = e.target.value || null;
+      gmAction('setToken', { id: t.id, owner, kind: !owner && tokenKind(t) === 'pj' ? 'pnj' : tokenKind(t) });
+    };
+    li.querySelector('[data-focus]').onclick = () => app.board.focusToken(t.id);
+    li.querySelector('[data-del]').onclick = () => gmAction('removeToken', { id: t.id });
+    list.append(li);
+  });
+  const keep = $('npcOwner').value;
+  $('npcOwner').innerHTML = ownerOptions(s, true);
+  $('npcOwner').value = s.players[keep] ? keep : '';
+}
+
+/* ══════════ Sauvegarde de la partie (MJ) ══════════ */
+
+function saveGameFile() {
+  const data = { _type: 'gloree-table', _version: 1, _savedAt: new Date().toISOString(), state: app.state, map: app.mapData };
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+  const a = document.createElement('a');
+  const day = new Date().toISOString().slice(0, 10);
+  a.href = URL.createObjectURL(blob);
+  a.download = `gloree_partie_${app.state.code}_${day}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  flash($('btnSaveGame'), 'Sauvegardée ✓');
+}
+
+async function loadGameFile(file) {
+  let data = null;
+  try { data = JSON.parse(await file.text()); } catch (e) { /* rien */ }
+  const st = data && data._type === 'gloree-table' && data.state;
+  if (!st || typeof st !== 'object' || !st.code || !Array.isArray(st.tokens) || typeof st.players !== 'object') {
+    homeError('Ce fichier n\'est pas une sauvegarde de partie.');
+    return;
+  }
+  const cur = Store.loadHost();
+  if (cur && cur.code && !confirm(`Remplacer la partie ${cur.code} enregistrée sur ce navigateur par celle du fichier (${st.code}) ?`)) return;
+  const map = data.map && typeof data.map.data === 'string' && /^data:image\//.test(data.map.data) ? data.map : null;
+  if (map && st.map) await Store.saveMap({ id: map.id, data: map.data }).catch(() => {});
+  else st.map = null;
+  Store.saveHost(st);
+  startHost(true);
+}
+
+/* Retour à l'accueil. La partie du MJ reste enregistrée : « Reprendre la partie ». */
+function backToMenu() {
+  const msg = isGM()
+    ? 'Revenir à l\'accueil ? La partie sera fermée pour les joueurs jusqu\'à ce que tu la reprennes. Elle reste enregistrée sur ce navigateur.'
+    : 'Quitter la partie et revenir à l\'accueil ? Tu pourras revenir avec le même code.';
+  if (!confirm(msg)) return;
+  if (isGM()) { Store.saveHost(app.state); if (app.host) app.host.close(); }
+  else if (app.conn) app.conn.close();
+  const params = new URLSearchParams(location.search);
+  params.delete('code');
+  const q = params.toString();
+  location.href = location.pathname + (q ? '?' + q : '');
+}
+
 function setField(id, v) { const n = $(id); if (n && document.activeElement !== n) n.value = v; }
 
 /* ══════════ Branchements ══════════ */
@@ -433,6 +579,9 @@ function bind() {
     startHost(false);
   };
   $('btnResume').onclick = () => startHost(true);
+  $('loadGameFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadGameFile(f); };
+  $('btnSaveGame').onclick = saveGameFile;
+  $('btnMenu').onclick = backToMenu;
   $('btnJoin').onclick = startJoin;
   $('joinForm').onsubmit = e => { e.preventDefault(); startJoin(); };
   $('joinCode').oninput = e => { e.target.value = normCode(e.target.value); };
@@ -526,9 +675,13 @@ function bind() {
   $('objType').innerHTML = Object.entries(OBJECTIVE_TYPES).map(([k, t]) => `<option value="${k}">${t.icon} ${t.label}</option>`).join('');
 
   // MJ : pions et mode
+  $('npcKind').innerHTML = kindOptions();
+  $('npcKind').value = 'pnj';
   $('npcForm').onsubmit = e => {
     e.preventDefault();
-    gmAction('addToken', { name: $('npcName').value, color: $('npcColor').value });
+    const owner = $('npcOwner').value || null;
+    if ($('npcKind').value === 'pj' && !owner) { alert('Un personnage joueur doit être contrôlé par un joueur.'); return; }
+    gmAction('addToken', { name: $('npcName').value, color: $('npcColor').value, kind: $('npcKind').value, owner });
     $('npcName').value = '';
   };
   document.querySelectorAll('[data-set-mode]').forEach(b => { b.onclick = () => gmAction('setMode', { mode: b.dataset.setMode }); });
