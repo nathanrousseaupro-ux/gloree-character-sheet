@@ -46,6 +46,7 @@ async function startHost(resume) {
   if (!state) state = newGameState(genCode());
   Object.values(state.players).forEach(p => { p.online = false; });
   upgradeState(state);
+  ensureSheets(state);
   app.role = 'gm';
   app.state = state;
   if (state.map) {
@@ -107,7 +108,7 @@ function openHost(resume) {
         sendSignal(msg.x, msg.y, tok ? tok.color : '#e8c97a', app.state.players[pid] ? app.state.players[pid].name : '');
       } else if (msg.t === 'action' && pid) {
         if (applyAction(app.state, { playerId: pid, isGM: false }, msg.name, msg.payload)) commit();
-        else conn.send({ t: 'state', state: app.state }); // refus : on renvoie l'état juste
+        else conn.send({ t: 'state', state: stateFor(pid) }); // refus : on renvoie l'état juste
       }
     });
     conn.onClose(() => conn.drop());
@@ -124,9 +125,15 @@ function openHost(resume) {
 
 function broadcast(msg) { app.conns.forEach(c => c.send(msg)); }
 
+/* Ce que voit un joueur : tout, sauf les fiches des autres (le MJ seul les voit). */
+function stateFor(pid) {
+  const own = app.state.sheets[pid];
+  return Object.assign({}, app.state, { sheets: own ? { [pid]: own } : {} });
+}
+
 function commit() {
   Store.saveHost(app.state);
-  broadcast({ t: 'state', state: app.state });
+  app.conns.forEach((c, pid) => c.send({ t: 'state', state: stateFor(pid) }));
   renderAll();
 }
 
@@ -310,6 +317,7 @@ function renderAll() {
   const s = app.state;
   if (!s || $('table').hidden) return;
   app.board.render(s);
+  renderSheetPane(s);
 
   $('codeText').textContent = isGM() ? s.code : (app.code || s.code);
   $('modeBadge').textContent = MODES[s.mode] || s.mode;
@@ -323,9 +331,15 @@ function renderAll() {
   $('playerList').innerHTML = players.length ? '' : '<li class="muted">Personne pour l\'instant. Donne le code ou le lien aux joueurs.</li>';
   players.forEach(([id, p]) => {
     const li = el('li', p.online ? 'online' : 'offline');
-    li.innerHTML = '<span class="dot"></span><span class="pname"></span>';
+    li.innerHTML = '<span class="dot"></span><span class="pname"></span>' +
+      (isGM() ? '<button type="button" class="mini" data-sheet>Fiche</button>' + (p.online ? '' : '<button type="button" class="mini danger" data-kick title="Retirer ce joueur, son pion et sa fiche">✕</button>') : '');
     li.querySelector('.dot').style.background = p.color;
     li.querySelector('.pname').textContent = p.name + (id === myPlayerId() ? ' (toi)' : '') + (p.online ? '' : ' · absent');
+    if (isGM()) {
+      li.querySelector('[data-sheet]').onclick = () => { app.sheetPid = id; document.querySelector('.tab[data-pane="paneSheet"]').click(); renderAll(); };
+      const kick = li.querySelector('[data-kick]');
+      if (kick) kick.onclick = () => { if (confirm(`Retirer ${p.name} de la partie ? Son pion et sa fiche seront supprimés.`)) gmAction('removePlayer', { playerId: id }); };
+    }
     $('playerList').append(li);
   });
 
