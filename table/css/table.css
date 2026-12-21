@@ -175,6 +175,44 @@ select { font: inherit; color: var(--cream); background: var(--bg-input); border
   .side { width: auto; border-left: none; border-top: 1px solid var(--border); max-height: 45vh; }
 }
 
+/* ── Fiche ── */
+.sheet-import { display: flex; flex-direction: column; gap: 6px; }
+.sheet-overview { width: 100%; border-collapse: collapse; font-size: 15px; }
+.sheet-overview th { font: 600 11px var(--font-head); color: var(--cream-dim); text-align: left; padding: 2px 4px; letter-spacing: .05em; }
+.sheet-overview td { padding: 4px; border-top: 1px solid var(--border); }
+.sheet-overview tr[data-pid] { cursor: pointer; }
+.sheet-overview tr[data-pid]:hover td { background: rgba(201,168,76,.08); }
+.sheet-overview tr.on td { background: rgba(201,168,76,.16); }
+.sheet-overview tr.offline td { opacity: .55; }
+.sheet-overview .low { color: #f0a0a8; font-weight: 600; }
+.hp-row { display: flex; gap: 4px; align-items: center; }
+.hp-row .num { width: 62px; text-align: center; }
+.bar { height: 6px; background: rgba(255,255,255,.08); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--green); transition: width .2s; }
+.bar i.mid { background: var(--gold); }
+.bar i.low { background: var(--red); }
+.tier { font: 600 12px var(--font-head); padding: 2px 8px; border-radius: 12px; border: 1px solid var(--border-hi); }
+.tier[data-mod="1"] { color: #b8e0a0; border-color: var(--green); }
+.tier[data-mod="-1"] { color: var(--gold-lite); }
+.tier[data-mod="-2"] { color: #f0a0a8; border-color: var(--red); }
+.stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.stat-grid label { margin: 0; text-align: center; font: 600 12px var(--font-head); }
+.stat-grid input { text-align: center; margin-top: 2px; }
+.stat-grid small { display: block; font: 13px var(--font-body); color: var(--cream-dim); }
+.wound-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+.wound-grid label { margin: 2px 0; color: var(--cream); }
+.skill-list li { font-size: 15px; padding: 2px 0; }
+.skill-list .score { font-family: var(--font-head); width: 32px; text-align: right; }
+.skill-list li.bonus .pname { color: var(--gold-lite); }
+details.block summary { cursor: pointer; list-style: none; }
+details.block summary::-webkit-details-marker { display: none; }
+details.block summary h3 { display: inline; }
+details.block summary::after { content: ' ▸'; color: var(--gold); }
+details.block[open] summary::after { content: ' ▾'; }
+textarea { font: inherit; color: var(--cream); background: var(--bg-input); border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 8px; width: 100%; resize: vertical; }
+textarea:focus { outline: none; border-color: var(--gold); }
+.log-sheet span { color: #c8b8e8; }
+.list .mini.danger { flex: none; }
 /* ── Jets de dés ── */
 .dice-form label { margin: 6px 0; }
 .dice-form select { width: 100%; margin-top: 4px; }

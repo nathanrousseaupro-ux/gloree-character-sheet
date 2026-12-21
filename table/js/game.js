@@ -77,7 +77,13 @@ function upgradeState(s) {
   s.plan.marks = s.plan.marks || {};
   s.plan.arrows = s.plan.arrows || [];
   s.objectives = s.objectives || [];
+  s.sheets = s.sheets || {};
   return s;
+}
+
+/* Côté MJ : chaque joueur connu a une fiche, même une partie sauvegardée avant les fiches. */
+function ensureSheets(s) {
+  Object.entries(s.players).forEach(([id, p]) => { if (!s.sheets[id]) s.sheets[id] = emptySheet(p.name); });
 }
 
 const MARK_RE = /^[chv]:\d{1,3},\d{1,3}$/;
@@ -90,12 +96,15 @@ function centerCell(s) { return { x: Math.floor(gridCols(s) / 2), y: Math.floor(
 function playerJoined(s, playerId, name) {
   const known = s.players[playerId];
   const color = known ? known.color : TOKEN_COLORS[(Object.keys(s.players).length + 1) % TOKEN_COLORS.length];
-  s.players[playerId] = { name: cleanText(name, 40) || 'Joueur', color, online: true };
+  // De retour avec une fiche : le nom de la fiche fait foi.
+  const sheetName = known && s.sheets[playerId] ? s.sheets[playerId].name : '';
+  s.players[playerId] = { name: sheetName || cleanText(name, 40) || 'Joueur', color, online: true };
   if (!s.tokens.some(t => t.owner === playerId)) {
     const c = centerCell(s);
     const cell = freeCellNear(s, c.x, c.y);
     s.tokens.push({ id: uid('t'), name: s.players[playerId].name, color, x: cell.x, y: cell.y, owner: playerId });
   }
+  if (!s.sheets[playerId]) s.sheets[playerId] = emptySheet(s.players[playerId].name);
   addLog(s, 'info', `${s.players[playerId].name} ${known ? 'est de retour' : 'rejoint la partie'}.`);
 }
 
@@ -108,6 +117,59 @@ function playerLeft(s, playerId) {
 
 /* by = { playerId, isGM }. Renvoie true si l'état a changé. */
 const ACTIONS = {
+  /* Fiches : un joueur gère la sienne, le MJ toutes. */
+  setSheet(s, by, p) {
+    const pid = by.isGM ? p.playerId : by.playerId;
+    if (!pid || !s.players[pid] || !p.sheet) return false;
+    const sheet = cleanSheet(p.sheet, s.players[pid].name);
+    s.sheets[pid] = sheet;
+    s.players[pid].name = sheet.name;
+    const t = s.tokens.find(t => t.owner === pid);
+    if (t) t.name = sheet.name;
+    addLog(s, 'sheet', `Fiche chargée : ${sheet.name}` + (by.isGM ? ' (MJ).' : '.'));
+    return true;
+  },
+  editSheet(s, by, p) {
+    const pid = by.isGM ? p.playerId : by.playerId;
+    const cur = pid && s.sheets[pid];
+    if (!cur) return false;
+    const next = JSON.parse(JSON.stringify(cur));
+    const f = String(p.field || '');
+    if (f.startsWith('stats.')) {
+      if (!STAT_KEYS.includes(f.slice(6))) return false;
+      next.stats[f.slice(6)] = p.value;
+    } else if (f === 'bonus' || f === 'wounds') {
+      const set = new Set(next[f]);
+      if (p.on) set.add(p.value); else set.delete(p.value);
+      next[f] = [...set];
+    } else if (['name', 'race', 'classe', 'hpMax', 'hp', 'mental', 'malus', 'notes'].includes(f)) {
+      next[f] = p.value;
+    } else return false;
+    const clean = cleanSheet(next, cur.name);
+    if (JSON.stringify(clean) === JSON.stringify(cur)) return false;
+    s.sheets[pid] = clean;
+    if (f === 'hp' && clean.hp !== cur.hp) addLog(s, 'sheet', `${clean.name} : PV ${cur.hp ?? '—'} → ${clean.hp ?? '—'}` + (by.isGM ? ' (MJ)' : '') + '.');
+    else if (f === 'mental' && clean.mental !== cur.mental) addLog(s, 'sheet', `${clean.name} : santé mentale ${cur.mental}% → ${clean.mental}%` + (by.isGM ? ' (MJ)' : '') + '.');
+    else if (f === 'wounds') addLog(s, 'sheet', `${clean.name} : blessure ${p.on ? 'à' : 'soignée,'} ${p.value}` + (by.isGM ? ' (MJ)' : '') + '.');
+    if (f === 'name' && clean.name !== cur.name) {
+      if (s.players[pid]) s.players[pid].name = clean.name;
+      const t = s.tokens.find(t => t.owner === pid);
+      if (t) t.name = clean.name;
+    }
+    return true;
+  },
+  /* Le MJ retire un joueur absent : son pion et sa fiche partent avec lui. */
+  removePlayer(s, by, p) {
+    if (!by.isGM || !s.players[p.playerId] || s.players[p.playerId].online) return false;
+    const name = s.players[p.playerId].name;
+    const ids = s.tokens.filter(t => t.owner === p.playerId).map(t => t.id);
+    s.tokens = s.tokens.filter(t => t.owner !== p.playerId);
+    s.turn.order = s.turn.order.filter(id => !ids.includes(id));
+    delete s.players[p.playerId];
+    delete s.sheets[p.playerId];
+    addLog(s, 'info', `${name} a été retiré de la partie par le MJ.`);
+    return true;
+  },
   moveToken(s, by, p) {
     const t = s.tokens.find(t => t.id === p.id);
     if (!t) return false;
