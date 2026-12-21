@@ -74,6 +74,10 @@ body:not(.is-gm) .gm-only, body:not(.is-player) .player-only { display: none !im
 .board { position: absolute; inset: 0; overflow: hidden; background: #050403; cursor: grab; touch-action: none; user-select: none; }
 .board.panning { cursor: grabbing; }
 .board.calibrating { cursor: crosshair; }
+.board.aligning { cursor: move; outline: 2px dashed var(--gold); outline-offset: -2px; }
+.board.aligning .grid-lines { opacity: .9 !important; }
+.board.aligning .token, .board.aligning .objectives { pointer-events: none; }
+#btnAlign.on { border-color: var(--gold); color: var(--gold); }
 .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .map-img, .map-blank { position: absolute; inset: 0; width: 100%; height: 100%; }
 .map-blank { background: radial-gradient(ellipse at center, #2a2216, #17120b); }

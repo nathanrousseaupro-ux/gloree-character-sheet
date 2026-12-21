@@ -295,6 +295,7 @@ function enterTable() {
     },
     arrowColor: () => $('markColor').value,
     onPing: ping,
+    onGrid: g => gmAction('setGrid', g),
     onArrow: (from, to) => act('addArrow', { from, to, color: $('markColor').value }),
     onArrowClick: cell => {
       const a = app.state.plan.arrows.slice().reverse().find(a => (isGM() || a.by === myPlayerId()) &&
@@ -465,14 +466,16 @@ function bind() {
   $('gridColor').oninput = e => gmAction('setGrid', { color: e.target.value });
 
   $('btnCalib').onclick = () => {
+    stopAlign();
     $('calibBox').hidden = false;
     $('calibForm').hidden = true;
-    $('calibHint').textContent = 'Clique sur un bord de l\'encadrement d\'une porte, puis sur l\'autre bord.';
+    $('calibHint').textContent = 'Zoome sur la carte. Clique un coin de dalle ou un bord de porte, puis un second point sur la même ligne, le plus loin possible (un long mur est plus précis qu\'une porte).';
     app.board.startCalibration((a, b) => {
       app.calibPts = [a, b];
-      $('calibHint').textContent = `Écart mesuré : ${Math.round(Math.hypot(b.x - a.x, b.y - a.y))} px. Quelle largeur en mètres ?`;
+      $('calibHint').textContent = `Écart mesuré : ${Math.round(Math.hypot(b.x - a.x, b.y - a.y))} px. Combien de cases (mètres) entre les deux points ?`;
       $('calibForm').hidden = false;
       $('calibMeters').focus();
+      $('calibMeters').select();
     });
   };
   $('calibCancel').onclick = endCalib;
@@ -482,9 +485,29 @@ function bind() {
     const m = parseFloat(String($('calibMeters').value).replace(',', '.'));
     if (!a || !(m > 0)) return;
     const size = Math.hypot(b.x - a.x, b.y - a.y) / m;
-    gmAction('setGrid', { size, ox: Math.min(a.x, b.x), oy: Math.min(a.y, b.y) });
+    // Le premier point cliqué devient un coin de case.
+    gmAction('setGrid', { size, ox: a.x, oy: a.y });
     endCalib();
+    startAlign();   // finition à la main
   };
+
+  // Cadrage à la main
+  $('btnAlign').onclick = () => (app.board.aligning ? stopAlign() : startAlign());
+  $('alignDone').onclick = stopAlign;
+  const resize = d => { const c = app.board.viewCenter(); gmAction('setGrid', app.board.gridResizedAt(app.state.grid.size + d, c.x, c.y)); };
+  $('alignSmaller').onclick = () => resize(-0.2);
+  $('alignBigger').onclick = () => resize(0.2);
+  document.addEventListener('keydown', e => {
+    if (!app.board || !app.board.aligning || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    const g = app.state.grid, step = e.shiftKey ? 5 : 1;
+    const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[e.key]) gmAction('setGrid', { ox: g.ox + moves[e.key][0], oy: g.oy + moves[e.key][1] });
+    else if (e.key === '+' || e.key === '=') resize(0.1);
+    else if (e.key === '-') resize(-0.1);
+    else if (e.key === 'Escape' || e.key === 'Enter') stopAlign();
+    else return;
+    e.preventDefault();
+  });
 
   // Outils du plateau
   document.querySelectorAll('[data-tool]').forEach(b => {
@@ -528,6 +551,19 @@ const TOOL_HINTS = {
   ping: 'Clic sur la carte : un signal apparaît chez tout le monde. Astuce : un double-clic fait aussi un ping avec n\'importe quel outil.',
   objective: 'Clic sur une case : pose l\'objectif choisi dans le panneau. Clic sur un objectif : le retire.',
 };
+
+function startAlign() {
+  endCalib();
+  app.board.startAlign();
+  $('alignBox').hidden = false;
+  $('btnAlign').classList.add('on');
+  if (!app.state.grid.show) gmAction('setGrid', { show: true });
+}
+function stopAlign() {
+  app.board.stopAlign();
+  $('alignBox').hidden = true;
+  $('btnAlign').classList.remove('on');
+}
 
 function endCalib() {
   app.calibPts = null;
