@@ -147,14 +147,13 @@ const ACTIONS = {
     if (!cur) return false;
     const next = JSON.parse(JSON.stringify(cur));
     const f = String(p.field || '');
-    if (f.startsWith('stats.')) {
-      if (!STAT_KEYS.includes(f.slice(6))) return false;
-      next.stats[f.slice(6)] = p.value;
-    } else if (f === 'bonus' || f === 'wounds') {
+    // Les stats, compétences, PV max et l'identité viennent du créateur de fiche :
+    // à la table, on ne suit que ce qui bouge en jeu.
+    if (f === 'wounds') {
       const set = new Set(next[f]);
       if (p.on) set.add(p.value); else set.delete(p.value);
       next[f] = [...set];
-    } else if (['name', 'race', 'classe', 'hpMax', 'hp', 'mental', 'malus', 'notes'].includes(f)) {
+    } else if (['hp', 'mental', 'malus', 'notes'].includes(f)) {
       next[f] = p.value;
     } else return false;
     const clean = cleanSheet(next, cur.name);
@@ -163,11 +162,26 @@ const ACTIONS = {
     if (f === 'hp' && clean.hp !== cur.hp) addLog(s, 'sheet', `${clean.name} : PV ${cur.hp ?? '—'} → ${clean.hp ?? '—'}` + (by.isGM ? ' (MJ)' : '') + '.');
     else if (f === 'mental' && clean.mental !== cur.mental) addLog(s, 'sheet', `${clean.name} : santé mentale ${cur.mental}% → ${clean.mental}%` + (by.isGM ? ' (MJ)' : '') + '.');
     else if (f === 'wounds') addLog(s, 'sheet', `${clean.name} : blessure ${p.on ? 'à' : 'soignée,'} ${p.value}` + (by.isGM ? ' (MJ)' : '') + '.');
-    if (f === 'name' && clean.name !== cur.name) {
-      if (s.players[pid]) s.players[pid].name = clean.name;
-      const t = pjToken(s, pid);
-      if (t) t.name = clean.name;
-    }
+    return true;
+  },
+  /* Mise à jour depuis le créateur de fiche : stats, compétences, PV max et identité.
+     Ce qui bouge en jeu (PV actuels, santé mentale, blessures, notes) reste celui de la table. */
+  syncSheet(s, by, p) {
+    const pid = by.isGM ? p.playerId : by.playerId;
+    const cur = pid && s.sheets[pid];
+    if (!cur || !p.sheet) return false;
+    const src = cleanSheet(p.sheet, cur.name);
+    const next = Object.assign({}, cur, {
+      name: src.name, race: src.race, classe: src.classe, stats: src.stats, bonus: src.bonus, hpMax: src.hpMax, source: 'gloree',
+    });
+    if (next.hpMax !== null) next.hp = next.hp === null ? next.hpMax : Math.min(next.hp, next.hpMax);
+    const clean = cleanSheet(next, cur.name);
+    if (JSON.stringify(clean) === JSON.stringify(cur)) return false;
+    s.sheets[pid] = clean;
+    if (s.players[pid]) s.players[pid].name = clean.name;
+    const t = pjToken(s, pid);
+    if (t) t.name = clean.name;
+    addLog(s, 'sheet', `Fiche de ${clean.name} mise à jour depuis le créateur.`);
     return true;
   },
   /* Le MJ retire un joueur absent : son pion et sa fiche partent avec lui,
