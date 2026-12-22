@@ -235,7 +235,7 @@ function loadSheetFile(file) {
       applyChoice();
       updateRollPreview();
     } catch (e) {
-      $('sheetSource').textContent = 'Ce fichier n\'est pas une fiche Glorée (.json).';
+      $('diceSheetSource').textContent = 'Ce fichier n\'est pas une fiche Glorée (.json).';
     }
   };
   r.readAsText(file);
@@ -247,10 +247,10 @@ function renderDice(s) {
   if (!s || !$('paneDice')) return;
   const mods = currentMods();
   if (!isGM()) {
-    $('sheetSource').textContent = mods
+    $('diceSheetSource').textContent = mods
       ? `Modificateurs tirés de ${mods.name ? '« ' + mods.name + ' », ' : ''}${mods.source}.`
       : 'Aucune fiche trouvée : saisis le modificateur toi-même, ou charge ta fiche (.json).';
-    $('sheetFile').parentNode.hidden = !!(mods && mods.source === 'fiche de la table');
+    $('diceSheetFile').parentNode.hidden = !!(mods && mods.source === 'fiche de la table');
     if (mods && mods.malus && !diceUI.malusInit) { $('rollMalus').checked = true; diceUI.malusInit = true; updateRollPreview(); }
   } else {
     const sel = $('rollAs'), keep = sel.value;
@@ -307,7 +307,7 @@ function bindDice() {
   $('rollMalus').onchange = updateRollPreview;
   $('rollChoice').onchange = () => { applyChoice(); updateRollPreview(); };
   $('rollForm').onsubmit = e => { e.preventDefault(); doRoll(); };
-  $('sheetFile').onchange = e => { loadSheetFile(e.target.files[0]); e.target.value = ''; };
+  $('diceSheetFile').onchange = e => { loadSheetFile(e.target.files[0]); e.target.value = ''; };
   $('rollToast').onclick = () => { $('rollToast').hidden = true; };
   buildRollChoices(null);
   setDiceFaces(20);

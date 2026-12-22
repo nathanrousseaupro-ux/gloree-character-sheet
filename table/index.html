@@ -234,10 +234,10 @@
             <label class="file-btn">Importer une fiche .json<input type="file" id="sheetFile" accept=".json,application/json" hidden></label>
           </div>
           <p id="sheetSource" class="hint"></p>
-          <label>Nom <input id="shName" maxlength="40"></label>
+          <label>Nom <input id="shName" readonly tabindex="-1"></label>
           <div class="row">
-            <label style="flex:1">Race <input id="shRace" maxlength="40"></label>
-            <label style="flex:1">Classe <input id="shClasse" maxlength="60"></label>
+            <label style="flex:1">Race <input id="shRace" readonly tabindex="-1"></label>
+            <label style="flex:1">Classe <input id="shClasse" readonly tabindex="-1"></label>
           </div>
         </div>
 
@@ -248,7 +248,7 @@
             <button type="button" class="mini" data-hp="-1">−1</button>
             <input id="shHp" type="number" class="num" aria-label="PV actuels">
             <span>/</span>
-            <input id="shHpMax" type="number" class="num" aria-label="PV maximum">
+            <input id="shHpMax" type="number" class="num" readonly tabindex="-1" aria-label="PV maximum">
             <button type="button" class="mini" data-hp="1">+1</button>
             <button type="button" class="mini" data-hp="5">+5</button>
           </div>
@@ -263,7 +263,7 @@
         <div class="block">
           <h3>Caractéristiques</h3>
           <div id="shStats" class="stat-grid"></div>
-          <p class="hint">Valeur de 1 à 20, Save entre parenthèses (santé mentale incluse).</p>
+          <p class="hint">Save entre parenthèses (santé mentale incluse). Les stats se modifient uniquement dans le créateur de fiche.</p>
         </div>
 
         <div class="block">
@@ -275,14 +275,14 @@
         <details class="block">
           <summary><h3>Compétences</h3></summary>
           <ul id="shSkills" class="list skill-list"></ul>
-          <p class="hint">Coche les compétences bonus (+2).</p>
+          <p class="hint">★ compétence bonus (+2). Les compétences se choisissent dans le créateur de fiche.</p>
         </details>
 
         <div class="block">
           <h3>Notes</h3>
           <textarea id="shNotes" rows="4" maxlength="2000"></textarea>
         </div>
-        <p class="block"><a href="../" target="_blank" rel="noopener">Ouvrir le créateur de fiche complet</a></p>
+        <p class="block player-only"><a href="../" target="gloree-createur">✎ Modifier ma fiche dans le créateur</a></p>
       </div>
     </section>
 
@@ -307,8 +307,8 @@
         </div>
         <label class="inline dice-malus"><input type="checkbox" id="rollMalus"> Défavorisation (− 1d4)</label>
         <button type="submit" id="btnRoll" class="primary dice-go">🎲 Lancer <span id="rollPreview"></span></button>
-        <p id="sheetSource" class="hint player-only"></p>
-        <label class="file-btn player-only mini-file">Charger ma fiche (.json)<input type="file" id="sheetFile" accept=".json,application/json" hidden></label>
+        <p id="diceSheetSource" class="hint player-only"></p>
+        <label class="file-btn player-only mini-file">Charger ma fiche (.json)<input type="file" id="diceSheetFile" accept=".json,application/json" hidden></label>
         <p class="hint">Le résultat s'affiche pour toute la table. Le MJ juge la réussite.</p>
       </form>
       <div class="block">

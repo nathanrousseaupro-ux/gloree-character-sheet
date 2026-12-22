@@ -25,23 +25,47 @@ function loadSheetSave(save, label) {
     return;
   }
   const cur = app.state.sheets[sheetPid()];
+  // Même personnage : on reprend stats et compétences, sans toucher aux PV, blessures… du jeu.
+  if (cur && cur.source === 'gloree' && sameChar(cur, sheet)) { act('syncSheet', { playerId: sheetPid(), sheet }); return; }
   if (cur && cur.source === 'gloree' && !confirm(`Remplacer la fiche actuelle (${cur.name}) par ${sheet.name} ${label} ?`)) return;
   act('setSheet', { playerId: sheetPid(), sheet });
 }
 
+function normName(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(); }
+function sameChar(a, b) { return normName(a.name) === normName(b.name); }
+function readDraft() { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (e) { return null; } }
+
+/* Liaison avec le créateur de fiche (même navigateur) :
+   - fiche de la table encore vide et même nom : on charge la fiche ouverte dans le créateur ;
+   - même personnage : chaque modification dans le créateur arrive à la table. */
+function syncFromCreator(auto) {
+  if (isGM() || !app.state || !app.conn) return;
+  const cur = app.state.sheets[myPlayerId()];
+  const draft = readDraft();
+  const sheet = draft && sheetFromGloree(draft);
+  if (!cur || !sheet || STAT_KEYS.every(k => sheet.stats[k] === null)) return;
+  const empty = cur.source !== 'gloree' && STAT_KEYS.every(k => cur.stats[k] === null);
+  // Au départ, seulement si le personnage du créateur porte le nom choisi en rejoignant.
+  if (empty && auto === 'join' && sameChar(cur, sheet)) act('setSheet', { sheet });
+  else if (cur.source === 'gloree' && sameChar(cur, sheet)) act('syncSheet', { sheet });
+}
+let syncTimer = null;
+window.addEventListener('focus', () => syncFromCreator('edit'));
+window.addEventListener('storage', e => {
+  if (e.key !== DRAFT_KEY) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncFromCreator('edit'), 1200); // le créateur écrit à chaque frappe
+});
+
 function bindSheetPane() {
   $('shStats').innerHTML = STAT_KEYS.map(k =>
-    `<label>${k}<input type="number" min="1" max="20" data-stat="${k}"><small data-save="${k}"></small></label>`).join('');
+    `<label>${k}<input type="number" readonly tabindex="-1" data-stat="${k}"><small data-save="${k}"></small></label>`).join('');
   $('shWounds').innerHTML = WOUND_LABELS.map(w =>
     `<label class="inline"><input type="checkbox" data-wound="${w}"> ${w}</label>`).join('');
   $('shSkills').innerHTML = SKILLS.map(sk =>
-    `<li data-skill="${sk.name}"><input type="checkbox" aria-label="Bonus"><span class="pname">${sk.name}</span><span class="muted">${sk.keys.join('/')}</span><span class="score"></span></li>`).join('');
+    `<li data-skill="${sk.name}"><span class="bonus-mark" title="Compétence bonus (+2)"></span><span class="pname">${sk.name}</span><span class="muted">${sk.keys.join('/')}</span><span class="score"></span></li>`).join('');
 
-  $('shName').onchange = e => editSheet('name', e.target.value);
-  $('shRace').onchange = e => editSheet('race', e.target.value);
-  $('shClasse').onchange = e => editSheet('classe', e.target.value);
   $('shHp').onchange = e => editSheet('hp', e.target.value);
-  $('shHpMax').onchange = e => editSheet('hpMax', e.target.value);
   $('shMental').onchange = e => editSheet('mental', e.target.value);
   $('shMalus').onchange = e => editSheet('malus', e.target.checked ? 1 : 0);
   $('shNotes').onchange = e => editSheet('notes', e.target.value);
@@ -53,12 +77,7 @@ function bindSheetPane() {
       editSheet('hp', base + Number(b.dataset.hp));
     };
   });
-  $('shStats').onchange = e => { const k = e.target.dataset.stat; if (k) editSheet('stats.' + k, e.target.value); };
   $('shWounds').onchange = e => { const w = e.target.dataset.wound; if (w) editSheet('wounds', w, { on: e.target.checked }); };
-  $('shSkills').onchange = e => {
-    const li = e.target.closest('[data-skill]');
-    if (li) editSheet('bonus', li.dataset.skill, { on: e.target.checked });
-  };
 
   $('btnSheetDraft').onclick = () => {
     let save = null;
@@ -105,6 +124,8 @@ function renderSheetPane(s) {
     if (!body.children.length) body.innerHTML = '<tr><td colspan="4" class="muted">Personne pour l\'instant.</td></tr>';
   }
 
+  if (!isGM() && sh && !app.creatorChecked) { app.creatorChecked = true; setTimeout(() => syncFromCreator('join'), 0); }
+
   $('sheetBox').hidden = !sh;
   $('sheetEmpty').hidden = !!sh || !isGM();
   if (!sh) return;
@@ -117,8 +138,8 @@ function renderSheetPane(s) {
 
   $('sheetTitle').textContent = isGM() ? `Fiche : ${sh.name}` : 'Ma fiche';
   $('sheetSource').textContent = sh.source === 'gloree'
-    ? 'Fiche reprise du créateur Glorée.'
-    : 'Fiche simple. Charge ta fiche Glorée pour remplir les stats d\'un coup, ou remplis à la main.';
+    ? (isGM() ? 'Fiche reprise du créateur Glorée.' : 'Reliée au créateur : ce que tu y modifies (stats, compétences…) arrive ici tout seul, si le créateur est ouvert dans ce navigateur.')
+    : (isGM() ? 'Pas encore de fiche Glorée chargée.' : 'Ouvre ta fiche dans le créateur (même navigateur) puis « Reprendre ma fiche du créateur », ou importe ton fichier .json.');
   setField('shName', sh.name);
   setField('shRace', sh.race);
   setField('shClasse', sh.classe);
@@ -148,7 +169,7 @@ function renderSheetPane(s) {
   sheetSkills(sh).forEach(sk => {
     const li = document.querySelector(`[data-skill="${sk.name}"]`);
     li.classList.toggle('bonus', sk.hasBonus);
-    li.querySelector('input').checked = sk.hasBonus;
+    li.querySelector('.bonus-mark').textContent = sk.hasBonus ? '★' : '';
     li.querySelector('.score').textContent = sk.score === null ? '—' : (sk.score >= 0 ? '+' : '') + sk.score;
   });
 }
