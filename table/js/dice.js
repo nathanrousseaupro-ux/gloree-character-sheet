@@ -56,8 +56,10 @@ ACTIONS.roll = function (s, by, p) {
   const total = rolls.reduce((a, b) => a + b, 0) + mod - malus;
   let mark = '';
   if (faces === 20 && count === 1) mark = rolls[0] === 20 ? 'max' : rolls[0] === 1 ? 'min' : '';
-  const data = { id: uid('r'), who, color, label, faces, count, rolls, mod, malus, total, mark };
-  addLog(s, 'roll', `🎲 ${who} · ${label} : ${diceFormula(data)} = ${total}`, data);
+  // Jet caché : seuls le MJ et l'auteur du jet le reçoivent (filtré dans stateFor).
+  const hidden = !!p.hidden;
+  const data = { id: uid('r'), who, color, label, faces, count, rolls, mod, malus, total, mark, hidden, by: by.isGM ? 'mj' : by.playerId };
+  addLog(s, 'roll', `${hidden ? '🔒' : '🎲'} ${who} · ${label} : ${diceFormula(data)} = ${total}`, data);
   return true;
 };
 
@@ -206,6 +208,7 @@ function doRoll() {
     count: diceUI.count,
     mod: clampInt($('rollMod').value, -50, 50),
     malus: $('rollMalus').checked,
+    hidden: $('rollHidden').checked,
   };
   if (isGM()) {
     payload.tokenId = $('rollAs').value || null;
@@ -275,12 +278,12 @@ function renderDice(s) {
 
 function rollItem(e, latest) {
   const r = e.data;
-  const li = el('li', 'roll' + (latest ? ' latest' : '') + (r.mark ? ' mark-' + r.mark : ''));
+  const li = el('li', 'roll' + (latest ? ' latest' : '') + (r.mark ? ' mark-' + r.mark : '') + (r.hidden ? ' hidden-roll' : ''));
   li.style.setProperty('--who', /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : '#c9a84c');
   li.innerHTML = '<div class="roll-total"></div><div class="roll-body"><div class="roll-head"><b></b> <span></span></div><div class="roll-detail"></div></div><time></time>';
   li.querySelector('.roll-total').textContent = r.total;
   li.querySelector('b').textContent = r.who;
-  li.querySelector('.roll-head span').textContent = r.label;
+  li.querySelector('.roll-head span').textContent = r.label + (r.hidden ? (isGM() || r.by === myPlayerId() ? ' · 🔒 caché' : '') : '');
   li.querySelector('.roll-detail').textContent = diceFormula(r) + (r.mark === 'max' ? ' · 20 naturel' : r.mark === 'min' ? ' · 1 naturel' : '');
   li.querySelector('time').textContent = new Date(e.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   return li;

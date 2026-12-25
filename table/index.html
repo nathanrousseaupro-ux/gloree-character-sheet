@@ -306,10 +306,11 @@
           <input id="rollMod" type="number" value="0" min="-50" max="50" class="num dice-mod" aria-label="Modificateur">
         </div>
         <label class="inline dice-malus"><input type="checkbox" id="rollMalus"> Défavorisation (− 1d4)</label>
+        <label class="inline dice-malus"><input type="checkbox" id="rollHidden"> 🔒 Jet caché <span class="gm-only">(toi seul vois le résultat)</span><span class="player-only">(seuls toi et le MJ le voyez)</span></label>
         <button type="submit" id="btnRoll" class="primary dice-go">🎲 Lancer <span id="rollPreview"></span></button>
         <p id="diceSheetSource" class="hint player-only"></p>
         <label class="file-btn player-only mini-file">Charger ma fiche (.json)<input type="file" id="diceSheetFile" accept=".json,application/json" hidden></label>
-        <p class="hint">Le résultat s'affiche pour toute la table. Le MJ juge la réussite.</p>
+        <p class="hint">Le résultat s'affiche pour toute la table, sauf jet caché. Le MJ juge la réussite.</p>
       </form>
       <div class="block">
         <h3>Historique des jets</h3>
