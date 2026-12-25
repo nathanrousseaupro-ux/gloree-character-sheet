@@ -136,10 +136,12 @@ function openHost(resume) {
 
 function broadcast(msg) { app.conns.forEach(c => c.send(msg)); }
 
-/* Ce que voit un joueur : tout, sauf les fiches des autres (le MJ seul les voit). */
+/* Ce que voit un joueur : tout, sauf les fiches des autres et les jets cachés
+   qui ne sont pas les siens (le MJ seul les voit). */
 function stateFor(pid) {
   const own = app.state.sheets[pid];
-  return Object.assign({}, app.state, { sheets: own ? { [pid]: own } : {} });
+  const log = app.state.log.filter(e => !(e.data && e.data.hidden && e.data.by !== pid));
+  return Object.assign({}, app.state, { sheets: own ? { [pid]: own } : {}, log });
 }
 
 function commit() {

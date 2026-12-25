@@ -238,7 +238,7 @@ textarea:focus { outline: none; border-color: var(--gold); }
 .dice-lbl { font-size: 14px; color: var(--cream-dim); }
 .dice-count { font: 700 18px var(--font-head); color: var(--gold-lite); min-width: 22px; text-align: center; }
 .dice-mod { width: 64px !important; }
-.dice-malus { margin: 4px 0 10px !important; color: var(--cream-dim); font-size: 14px; }
+.dice-malus { display: flex !important; white-space: normal !important; margin: 4px 0 10px !important; color: var(--cream-dim); font-size: 14px; }
 .dice-go { width: 100%; font-size: 16px; padding: 10px; }
 .dice-go span { font-weight: 400; opacity: .8; margin-left: 4px; }
 .mini-file { width: 100%; font-size: 12px; padding: 4px 8px; }
@@ -277,3 +277,5 @@ body.is-gm .in-game, body.is-player .in-game { display: inline-block; }
 #sheetBox input[readonly] { background: transparent; border-color: transparent; cursor: default; padding-left: 0; padding-right: 0; }
 #sheetBox .stat-grid input[readonly] { font: 600 18px var(--font-head); color: var(--gold-lite); }
 .bonus-mark { width: 14px; color: var(--gold-lite); flex: none; }
+.roll.hidden-roll { border-left-style: dashed; background: repeating-linear-gradient(135deg, rgba(255,255,255,.03) 0 8px, rgba(0,0,0,.15) 8px 16px); }
+.dice-malus + .dice-malus { margin-top: -6px !important; }
